@@ -77,7 +77,7 @@ skipped entries. See [report statuses](usage.md#what-passed).
 
 - A pass says nothing about intent, visual similarity, other encodings or
   the meaning of code. Review the source and use language-specific checks.
-  For all marks, scan whole files with `--strict` and inspect skips.
+  For both sets, check whole files with `--strict --wide` and inspect skips.
 - A directory scan is no snapshot. Size and timestamp checks can miss a
   concurrent change. Scan a stable tree or compare immutable commits.
 - The program reads one whole file at a time. It also stores names, entries,
