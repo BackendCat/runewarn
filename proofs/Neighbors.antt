@@ -36,8 +36,11 @@ classify-returns known =
      known.seek-base.result.0, known.seek-base.result.1.now, known.seek-base.ensures.value,
      known.seek-next.result.0, known.seek-next.result.1.now,
      rw (sym known.following_mode-mode.ensures.value) known.seek-next.ensures.value,
+     known.seek-back.result.0, known.seek-back.result.1.now,
+     rw (sym known.line_mode-line.ensures.value) known.seek-back.ensures.value,
+     known.seek-ahead.result.0, known.seek-ahead.result.1.now,
+     rw (sym known.line_mode-line.ensures.value) known.seek-ahead.ensures.value,
      rw (sym known.len.ensures.value, sym known.shape.ensures.value,
-         sym known.property.ensures.value, sym known.property-2.ensures.value,
-         sym known.same_script.ensures.value, sym known.tagged.ensures.value,
+         sym known.property.ensures.value, sym known.rtl.ensures.value, sym known.tagged.ensures.value,
          sym known.tagged-2.ensures.value, sym known.tagged-3.ensures.value,
          sym known.boundary.ensures.value) known.expected.ensures.value)

@@ -6,7 +6,6 @@ rattle_binary(
     whole_program = True,
     deps = [
         "//:runewarn",
-        "@passhash//hashing/sha256",
         "@rattle//library/std",
     ],
 )

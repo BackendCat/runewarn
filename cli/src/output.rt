@@ -1,21 +1,30 @@
-use std::collections::HashSet;
 use std::io::{self, BufWriter, Stdout, Write};
 
-#[derive(Copy, Clone)]
+const LINES_PER_FILE: usize = 5;
+
+#[derive(Copy, Clone, PartialEq)]
 pub enum Format { Text, Json, Sarif, Github }
 
-pub struct Report {
-    format: Format,
-    sink: BufWriter<Stdout>,
-    emitted: bool,
-    omitted: usize,
-    samples: usize,
-    explained: HashSet<u32>,
-    grouped: bool,
-    pub review: usize,
-    pub expected: usize,
-    pub allowed: usize,
-    pub stale: usize,
+#[derive(Copy, Clone, PartialEq)]
+pub enum Kind { Review, Expected, Old, Binary, Encoding, Link, Folder, Error }
+
+impl Kind {
+    pub fn word(self) -> &'static str {
+        match self {
+            Kind::Review => "review", Kind::Expected => "expected", Kind::Old => "old", Kind::Binary => "binary",
+            Kind::Encoding => "encoding", Kind::Link => "link", Kind::Folder => "folder", Kind::Error => "error",
+        }
+    }
+
+    pub fn meaning(self) -> &'static str {
+        match self {
+            Kind::Binary => "binary, not read",
+            Kind::Encoding => "not UTF-8, read only where it is valid",
+            Kind::Link => "link, not followed",
+            Kind::Folder => "folder or submodule, not read",
+            _ => "",
+        }
+    }
 }
 
 pub struct Place {
@@ -26,158 +35,234 @@ pub struct Place {
     pub code: u32,
 }
 
-pub fn path_id(bytes: &[u8]) -> String {
-    String::from_utf8(runewarn::escape(bytes)).unwrap()
+// The findings of one line, which the text report shows as one.
+struct Group {
+    line: usize,
+    column: usize,
+    code: u32,
+    name: &'static str,
+    count: usize,
+    low: u32,
+    high: u32,
 }
 
-// A runner decodes these escapes once. Invalid UTF-8 has no runner file name.
-fn property(bytes: &[u8]) -> Option<String> {
-    if bytes.is_empty() { return None; }
-    let text = std::str::from_utf8(bytes).ok()?;
+pub struct Report {
+    format: Format,
+    all: bool,
+    sink: BufWriter<Stdout>,
+    emitted: bool,
+    groups: Vec<Group>,
+    more_lines: usize,
+    shortened: bool,
+    counts: [usize; 8],
+}
+
+fn plural(n: usize, one: &str, many: &str) -> String {
+    format!("{} {}", n, if n == 1 { one } else { many })
+}
+
+// Without ambiguity, and safe within JSON, a URI and a workflow command.
+fn escaped(raw: &[u8]) -> String {
+    String::from_utf8(runewarn::escape(raw)).unwrap()
+}
+
+// As a person knows the name, unless it could disturb a terminal or hide something itself.
+fn shown(raw: &[u8]) -> String {
+    match std::str::from_utf8(raw) {
+        Ok(text) if text.chars().all(|c| !c.is_control() && !runewarn::marked(true, c as u32)) => text.to_string(),
+        _ => escaped(raw),
+    }
+}
+
+// The runner of GitHub decodes these once.
+fn workflow(text: &str, property: bool) -> String {
     let mut out = String::new();
     for ch in text.chars() {
         match ch {
             '%' => out.push_str("%25"),
             '\r' => out.push_str("%0D"),
             '\n' => out.push_str("%0A"),
-            ':' => out.push_str("%3A"),
-            ',' => out.push_str("%2C"),
-            _ if ch.is_control() => return None,
+            ':' if property => out.push_str("%3A"),
+            ',' if property => out.push_str("%2C"),
             _ => out.push(ch),
         }
     }
-    Some(out)
-}
-
-fn files(n: usize) -> &'static str {
-    if n == 1 { "file" } else { "files" }
+    out
 }
 
 fn advice(code: u32) -> &'static str {
     match code {
-        0x061c | 0x200e | 0x200f | 0x202a..=0x202e | 0x2066..=0x2069 =>
-            "can reorder code. Check logical order and escape the control.",
-        0x180b..=0x180d | 0x180f | 0xfe00..=0xfe0f | 0xe0100..=0xe01ef =>
-            "can hide bytes. Remove stray selectors.",
-        0xe0000..=0xe007f => "can hide text. Check the sequence or use escapes.",
-        0x115f | 0x1160 | 0x3164 | 0xffa0 | 0x2800 =>
-            "can look blank. Retype the identifier.",
-        0x200b..=0x200d | 0x2060 | 0xfeff =>
-            "can change spelling invisibly. Remove stray marks.",
-        0xa0 | 0x1680 | 0x2000..=0x200a | 0x2028..=0x2029 | 0x202f | 0x205f | 0x3000 =>
-            "can change spacing. Use ASCII space or an escape.",
-        _ => "can disappear. Check bytes and escape if intended.",
+        0x202a..=0x202e | 0x2066..=0x2069 => "can show code in another order than the compiler reads it",
+        0x061c | 0x200e | 0x200f => "changes the order of text, but there is no right-to-left letter in this line",
+        0x180b..=0x180d | 0x180f | 0xfe00..=0xfe0f | 0xe0100..=0xe01ef => "belongs to no listed character before it, can carry hidden data",
+        0xe0000..=0xe007f => "can carry hidden text",
+        0x115f | 0x1160 | 0x3164 | 0xffa0 | 0x2800 => "looks like a space, but can be a name in code",
+        0x00ad | 0x200b..=0x200d | 0x2060 | 0xfeff => "makes two texts differ that look the same",
+        0xa0 | 0x1680 | 0x2000..=0x200a | 0x2028..=0x2029 | 0x202f | 0x205f | 0x3000 => "is not the space of the space bar",
+        _ => "is not shown",
     }
 }
 
 impl Report {
-    pub fn open(format: Format) -> io::Result<Self> {
+    pub fn open(format: Format, all: bool, version: &str) -> io::Result<Self> {
         let mut sink = BufWriter::new(io::stdout());
         match format {
             Format::Text | Format::Github => (),
-            Format::Json => sink.write_all(b"{\"events\":[")?,
-            Format::Sarif => sink.write_all(b"{\"version\":\"2.1.0\",\"runs\":[{\"tool\":{\"driver\":{\"name\":\"runewarn\"}},\"columnKind\":\"unicodeCodePoints\",\"results\":[")?,
+            Format::Json => write!(sink, "{{\"runewarn\":\"{}\",\"events\":[", version)?,
+            Format::Sarif => write!(sink, "{{\"$schema\":\"https://json.schemastore.org/sarif-2.1.0.json\",\"version\":\"2.1.0\",\"runs\":[{{\"tool\":{{\"driver\":{{\"name\":\"runewarn\",\"version\":\"{}\",\"informationUri\":\"https://github.com/BackendCat/runewarn\"}}}},\"columnKind\":\"unicodeCodePoints\",\"results\":[", version)?,
         }
-        Ok(Self { format, sink, emitted: false, omitted: 0, samples: 0,
-            explained: HashSet::new(), grouped: false, review: 0, expected: 0, allowed: 0, stale: 0 })
+        Ok(Self { format, all, sink, emitted: false, groups: Vec::new(), more_lines: 0, shortened: false, counts: [0; 8] })
     }
 
-    pub fn compact(&self) -> bool {
-        matches!(self.format, Format::Text)
+    fn count(&self, kind: Kind) -> usize {
+        self.counts[kind as usize]
     }
 
-    pub fn binary(&mut self, raw: &[u8], all: bool) -> io::Result<()> {
-        if !all && self.compact() {
-            if self.samples == 3 {
-                self.omitted += 1;
+    pub fn event(&mut self, raw: &[u8], kind: Kind, name: &'static str, place: Option<Place>) -> io::Result<()> {
+        self.counts[kind as usize] += 1;
+        let quiet = matches!(kind, Kind::Expected | Kind::Old);
+        if quiet && !self.all { return Ok(()); }
+        match self.format {
+            Format::Json | Format::Sarif => self.machine(raw, kind, name, place),
+            Format::Text | Format::Github => {
+                if let Some(p) = place {
+                    if self.all { return self.person(raw, kind, &p, &format!("U+{:04X} {}", p.code, name)); }
+                    return self.group(name, &p);
+                }
+                if kind == Kind::Error || self.all || self.format == Format::Github { return self.whole(raw, kind, name); }
+                Ok(())
+            }
+        }
+    }
+
+    fn whole(&mut self, raw: &[u8], kind: Kind, message: &str) -> io::Result<()> {
+        if self.format == Format::Text { return writeln!(self.sink, "{}: {}", shown(raw), message); }
+        // Without file=, since GitHub shows such a line only for a file that it can name.
+        let command = if kind == Kind::Error { "::error::" } else { "" };
+        writeln!(self.sink, "{}{}: {}", command, escaped(raw).replace('%', if command.is_empty() { "%" } else { "%25" }), message)
+    }
+
+    fn person(&mut self, raw: &[u8], kind: Kind, p: &Place, what: &str) -> io::Result<()> {
+        let why = match kind {
+            Kind::Expected => "where it belongs",
+            Kind::Old => "was there before",
+            _ => advice(p.code),
+        };
+        let message = format!("{}:{}:{}: {}: {}", shown(raw), p.line, p.column, what, why);
+        if self.format == Format::Text { return writeln!(self.sink, "{}", message); }
+        if kind != Kind::Review {
+            return writeln!(self.sink, "{}:{}:{}: {}: {}", escaped(raw), p.line, p.column, what, why);
+        }
+        // A name that is not UTF-8 cannot be told to GitHub. The message still has it.
+        let file = match std::str::from_utf8(raw) {
+            Ok(name) => format!(" file={},line={},title=invisible character", workflow(name, true), p.line),
+            Err(_) => String::new(),
+        };
+        writeln!(self.sink, "::error{}::{}", file, workflow(&message, false))
+    }
+
+    fn group(&mut self, name: &'static str, p: &Place) -> io::Result<()> {
+        if let Some(last) = self.groups.last_mut() {
+            if last.line == p.line {
+                last.count += 1;
+                last.low = last.low.min(p.code);
+                last.high = last.high.max(p.code);
                 return Ok(());
             }
-            self.samples += 1;
         }
-        self.event(raw, &path_id(raw), "binary", "NUL byte, verify file type", None, "", 1)
+        self.groups.push(Group { line: p.line, column: p.column, code: p.code, name, count: 1, low: p.code, high: p.code });
+        if self.groups.len() > LINES_PER_FILE + 1 {
+            // Only the last line can still grow, so the one before it can go.
+            self.groups.remove(LINES_PER_FILE);
+            self.more_lines += 1;
+        }
+        Ok(())
     }
 
-    // Paths arrive percent encoded. Names are fixed ASCII from the checked table
-    // or local literals. Never interpolate OS diagnostics or source text.
-    pub fn event(&mut self, raw: &[u8], path: &str, kind: &str, name: &str,
-                 place: Option<Place>, digest: &str, repeats: usize) -> io::Result<()> {
-        let mut message = String::from(name);
+    pub fn file_done(&mut self, raw: &[u8]) -> io::Result<()> {
+        let groups = std::mem::take(&mut self.groups);
+        let mut more = std::mem::take(&mut self.more_lines);
+        for (i, g) in groups.iter().enumerate() {
+            if i == LINES_PER_FILE { more += 1; continue; }
+            let what = if g.count == 1 {
+                format!("U+{:04X} {}", g.code, g.name)
+            } else if g.low == g.high {
+                format!("{} times U+{:04X} {}", g.count, g.code, g.name)
+            } else {
+                format!("{} invisible characters from U+{:04X} to U+{:04X}, first U+{:04X} {}", g.count, g.low, g.high, g.code, g.name)
+            };
+            self.person(raw, Kind::Review, &Place { line: g.line, column: g.column, byte: 0, end: 0, code: g.code }, &what)?;
+        }
+        if more > 0 {
+            self.shortened = true;
+            let name = if self.format == Format::Text { shown(raw) } else { escaped(raw) };
+            writeln!(self.sink, "{}: and {}", name, plural(more, "more line", "more lines"))?;
+        }
+        Ok(())
+    }
+
+    // Names come from the checked table or are literals here. Never put text of a file or of the system into this.
+    fn machine(&mut self, raw: &[u8], kind: Kind, name: &str, place: Option<Place>) -> io::Result<()> {
+        let path = escaped(raw);
         let mut fields = String::new();
         let mut region = String::new();
-        let mut where_at = String::new();
-        let mut line = 1;
+        let mut message = String::from(name);
         if let Some(p) = place {
-            let code = format!("U+{:04X}", p.code);
-            line = p.line;
-            where_at = format!(":{}:{}", line, p.column);
-            message = if self.compact() && kind == "review" && !self.explained.insert(p.code) {
-                format!("{} {}", code, name)
-            } else {
-                format!("{} {} - {}", code, name, advice(p.code))
-            };
-            if repeats > 1 {
-                self.grouped = true;
-                message.push_str(&format!(" (x{})", repeats));
-            }
-            fields = format!(",\"line\":{},\"column\":{},\"byte\":{},\"end\":{},\"code\":\"{}\",\"sha256\":\"{}\"",
-                line, p.column, p.byte, p.end, code, digest);
+            fields = format!(",\"line\":{},\"column\":{},\"byte\":{},\"end\":{},\"code\":\"U+{:04X}\"", p.line, p.column, p.byte, p.end, p.code);
             region = format!(",\"region\":{{\"startLine\":{},\"startColumn\":{},\"byteOffset\":{},\"byteLength\":{}}}",
-                line, p.column, p.byte, p.end - p.byte);
-        }
-
-        let level = match kind {
-            "error" => "error",
-            "review" | "stale" | "binary" => "warning",
-            _ => "note",
-        };
-        match self.format {
-            Format::Text => return writeln!(self.sink, "{}{}  {}  {}", path, where_at, kind, message),
-            Format::Github => {
-                if level != "note" {
-                    if let Some(file) = property(raw) {
-                        return writeln!(self.sink, "::{} file={},line={}::{}", level, file, line, message);
-                    }
-                }
-                return writeln!(self.sink, "{}{}  {}  {}", path, where_at, kind, message);
-            }
-            Format::Json | Format::Sarif => (),
+                p.line, p.column, p.byte, p.end - p.byte);
+            message = format!("U+{:04X} {}", p.code, name);
+            if kind == Kind::Review { message.push_str(&format!(": {}", advice(p.code))); }
         }
         if self.emitted { self.sink.write_all(b",")?; }
         self.emitted = true;
-        let event = format!("{{\"path\":\"{}\",\"kind\":\"{}\",\"name\":\"{}\"{}}}", path, kind, name, fields);
-        if matches!(self.format, Format::Json) {
-            return self.sink.write_all(event.as_bytes());
-        }
+        let event = format!("{{\"path\":\"{}\",\"kind\":\"{}\",\"name\":\"{}\"{}}}", path, kind.word(), name, fields);
+        if self.format == Format::Json { return self.sink.write_all(event.as_bytes()); }
 
-        let uri = if path.starts_with('/') { format!("file://{}", path) } else { path.to_string() };
-        write!(self.sink, "{{\"ruleId\":\"{}\",\"level\":\"{}\",\"message\":{{\"text\":\"{}\"}},", kind, level, message)?;
+        let level = match kind { Kind::Error => "error", Kind::Review => "warning", _ => "note" };
+        let uri = if path.starts_with('/') { format!("file://{}", path) } else { path };
+        write!(self.sink, "{{\"ruleId\":\"{}\",\"level\":\"{}\",\"message\":{{\"text\":\"{}\"}},", kind.word(), level, message)?;
         write!(self.sink, "\"locations\":[{{\"physicalLocation\":{{\"artifactLocation\":{{\"uri\":\"{}\"}}{}}}}}],\"properties\":{}}}",
             uri, region, event)
     }
 
     pub fn finish(&mut self, entries: &[runewarn::Entry], wide: bool, state: u8) -> io::Result<()> {
-        let (clear, accepted, flagged, binary, errors) = runewarn::totals(entries);
-        let text = clear + accepted + flagged;
-        let profile = if wide { "wide" } else { "dicp" };
-        let status = match state {
-            0 => "clean", 1 => "review", 2 => "incomplete", 3 => "scoped", _ => "accepted",
-        };
-        let counts = format!("{{\"text\":{},\"review_files\":{},\"binary\":{},\"errors\":{},\"review\":{},\"expected\":{},\"allowed\":{},\"stale\":{},\"ignored\":0}}",
-            text, flagged, binary, errors, self.review, self.expected, self.allowed, self.stale);
-        let summary = format!("\"profile\":\"{}\",\"status\":\"{}\",\"counts\":{}", profile, status, counts);
-        match self.format {
-            Format::Text | Format::Github => {
-                if self.omitted > 0 {
-                    writeln!(self.sink, "{} more binary {}. Use --all for paths.", self.omitted, files(self.omitted))?;
-                }
-                let hint = if self.grouped { ". Use --all for positions." } else { "" };
-                let error = if errors == 1 { "error" } else { "errors" };
-                writeln!(self.sink, "{} ({})  {} text, {} to review in {} {}, {} expected, {} allowed, {} binary, {} {}, {} stale{}",
-                    status, profile, text, self.review, flagged, files(flagged), self.expected, self.allowed, binary, errors, error, self.stale, hint)?;
+        let (clear, accepted, flagged, skipped, errors) = runewarn::totals(entries);
+        let status = match state { 0 => "clean", 1 => "review", 2 => "incomplete", 3 => "skipped", _ => "accepted" };
+        if matches!(self.format, Format::Json | Format::Sarif) {
+            let mut counts = format!("\"files\":{},\"clear_files\":{},\"accepted_files\":{},\"review_files\":{},\"skipped_files\":{},\"error_files\":{}",
+                entries.len(), clear, accepted, flagged, skipped, errors);
+            for kind in [Kind::Review, Kind::Expected, Kind::Old, Kind::Binary, Kind::Encoding, Kind::Link, Kind::Folder] {
+                counts.push_str(&format!(",\"{}\":{}", kind.word(), self.count(kind)));
             }
-            Format::Json => writeln!(self.sink, "],{}}}", summary)?,
-            Format::Sarif => writeln!(self.sink, "],\"properties\":{{{}}}}}]}}", summary)?,
+            let summary = format!("\"set\":\"{}\",\"status\":\"{}\",\"counts\":{{{}}}", if wide { "wide" } else { "default" }, status, counts);
+            if self.format == Format::Json { writeln!(self.sink, "],{}}}", summary)?; }
+            else { writeln!(self.sink, "],\"properties\":{{{}}}}}]}}", summary)?; }
+            return self.sink.flush();
         }
+
+        let mut line = format!("{}: {}", status, plural(entries.len(), "file", "files"));
+        let review = self.count(Kind::Review);
+        if review > 0 {
+            line.push_str(&format!(", {} to look at in {}", plural(review, "invisible character", "invisible characters"), plural(flagged, "file", "files")));
+        } else {
+            line.push_str(", no invisible character to look at");
+        }
+        if errors > 0 { line.push_str(&format!(", {} could not be read", errors)); }
+        let mut rest = Vec::new();
+        let n = self.count(Kind::Expected);
+        if n > 0 { rest.push(format!("{} where they belong", n)); }
+        let n = self.count(Kind::Old);
+        if n > 0 { rest.push(format!("{} from before", n)); }
+        for (kind, one, many) in [(Kind::Binary, "binary file not read", "binary files not read"),
+                (Kind::Encoding, "file not in UTF-8 read in part", "files not in UTF-8 read in part"),
+                (Kind::Link, "link not followed", "links not followed"), (Kind::Folder, "folder not read", "folders not read")] {
+            let n = self.count(kind);
+            if n > 0 { rest.push(plural(n, one, many)); }
+        }
+        if !rest.is_empty() { line.push_str(&format!(" ({})", rest.join(", "))); }
+        if self.shortened { line.push_str(". --all shows each"); }
+        writeln!(self.sink, "{}", line)?;
         self.sink.flush()
     }
 }

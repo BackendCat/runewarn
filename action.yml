@@ -1,0 +1,21 @@
+name: runewarn
+description: Finds characters that a pull request adds to your files, that no editor shows and that can hide code.
+author: BackendCat
+branding:
+  icon: eye-off
+  color: orange
+inputs:
+  exclude:
+    description: Files to leave out, one Git path pattern in a line, such as tests/unicode/
+    default: ""
+  token:
+    description: Reads the two commits of the pull request. It needs contents read, and nothing else.
+    default: ${{ github.token }}
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        RUNEWARN_EXCLUDE: ${{ inputs.exclude }}
+        RUNEWARN_TOKEN: ${{ inputs.token }}
+      run: '"$GITHUB_ACTION_PATH/scripts/action.sh"'

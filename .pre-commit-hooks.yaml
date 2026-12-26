@@ -1,0 +1,7 @@
+- id: runewarn
+  name: runewarn
+  description: Finds characters in added lines that no editor shows and that can hide code.
+  entry: scripts/pre-commit.sh
+  language: script
+  types: [file]
+  require_serial: true

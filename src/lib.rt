@@ -117,14 +117,32 @@ pub fn occurs(bytes: &[u8], at: usize, row: &[u8], back: usize) -> bool
     &bytes[start..start + row.len()] == row
 }
 
-pub fn local(c: u32, at: usize, left: u32, right: u32, jl: u8, jr: u8, same_script: bool, conjunct: bool) -> bool
-    ensures { result ≡ specs.local c at left right jl jr same_script conjunct }
+fn unspaced(c: u32) -> bool
+    ensures { result ≡ specs.unspaced c }
+{
+    (0xe00 <= c && c <= 0xeff) || (0x1000 <= c && c <= 0x109f) || (0x1780 <= c && c <= 0x17ff)
+}
+
+fn order_mark(c: u32) -> bool
+    ensures { result ≡ specs.order_mark c }
+{
+    c == 0x61c || c == 0x200e || c == 0x200f
+}
+
+fn cursive(joining: u8) -> bool
+    ensures { result ≡ specs.cursive joining }
+{
+    joining == b'L' || joining == b'D' || joining == b'R'
+}
+
+pub fn local(c: u32, at: usize, left: u32, right: u32, joining: u8, rtl: bool, conjunct: bool) -> bool
+    ensures { result ≡ specs.local c at left right joining rtl conjunct }
 {
     (c == 0xfeff && at == 0)
         || (c == 0x180e && 0x1828 <= left && left <= 0x1842 && (right == 0x1820 || right == 0x1821))
-        || (c == 0x200b && 0x1780 <= left && left <= 0x17a2 && 0x1780 <= right && right <= 0x17a2)
-        || (c == 0x200c && same_script && (jl == b'L' || jl == b'D') && (jr == b'R' || jr == b'D'))
-        || ((c == 0x200c || c == 0x200d) && conjunct)
+        || (c == 0x200b && unspaced(left) && unspaced(right))
+        || (order_mark(c) && rtl)
+        || ((c == 0x200c || c == 0x200d) && (cursive(joining) || conjunct))
 }
 
 pub fn conjunct(c: u32, base: u8, virama: u8, following: u8, boundary: bool) -> bool
@@ -139,11 +157,11 @@ pub fn listed(bytes: &[u8], at: usize, row: &[u8], back: usize, form: u8, shape:
     (form == 0 || form == shape) && occurs(bytes, at, row, back)
 }
 
-pub fn expected(bytes: &[u8], at: usize, rows: &[(usize, u8, Vec<u8>)], shape: u8, c: u32, left: u32, right: u32, jl: u8, jr: u8, same: bool, base: u8, virama: u8, following: u8, boundary: bool) -> bool
-    ensures { (result ≡ true) ↔ specs.Expected bytes.now at rows.now shape (specs.local c at left right jl jr same (specs.conjunct c base virama following boundary)) }
+pub fn expected(bytes: &[u8], at: usize, rows: &[(usize, u8, Vec<u8>)], shape: u8, c: u32, left: u32, right: u32, joining: u8, rtl: bool, base: u8, virama: u8, following: u8, boundary: bool) -> bool
+    ensures { (result ≡ true) ↔ specs.Expected bytes.now at rows.now shape (specs.local c at left right joining rtl (specs.conjunct c base virama following boundary)) }
 {
     let indic = conjunct(c, base, virama, following, boundary);
-    let fallback = local(c, at, left, right, jl, jr, same, indic);
+    let fallback = local(c, at, left, right, joining, rtl, indic);
     for row in rows {
         if listed(bytes, at, row.2.as_slice(), row.0, row.1, shape) {
             return true;
@@ -164,6 +182,7 @@ fn skip(mode: u8, kind: u8, join: u8) -> bool
 {
     (mode == 1 && kind == b'N')
         || ((mode == 2 || (mode == 3 && join == b'T')) && (kind == b'M' || kind == b'N'))
+        || (mode == 4 && kind == 0)
 }
 
 pub fn seek<'a>(text: &'a str, rev: bool, mode: u8, kinds: &[u8], joins: &[u8]) -> (u32, &'a str)
@@ -212,11 +231,16 @@ fn tagged(kinds: &[u8], scripts: &[u8], c: u32, tag: u8) -> u8
     if property(kinds, c) == tag { property(scripts, c) } else { 0 }
 }
 
-fn same_script(scripts: &[u8], x: u32, y: u32) -> bool
-    ensures { result ≡ specs.same scripts.now x y }
+fn line_mode(c: u32) -> u8
+    ensures { result ≡ specs.line_mode c }
 {
-    let script = property(scripts, x);
-    script != 0 && script == property(scripts, y)
+    if order_mark(c) { 4 } else { 0 }
+}
+
+fn rtl(bidi: &[u8], x: u32, y: u32) -> bool
+    ensures { result ≡ specs.rtl bidi.now x y }
+{
+    property(bidi, x) == b'R' || property(bidi, y) == b'R'
 }
 
 fn following_mode(c: u32) -> u8
@@ -225,8 +249,8 @@ fn following_mode(c: u32) -> u8
     if c == 0x200c { 1 } else { 0 }
 }
 
-pub fn classify(bytes: &[u8], rows: &[(usize, u8, Vec<u8>)], c: u32, before: &str, after: &str, kinds: &[u8], scripts: &[u8], joins: &[u8]) -> bool
-    ensures { specs.Decision bytes.now rows.now c before.now after.now kinds.now scripts.now joins.now result }
+pub fn classify(bytes: &[u8], rows: &[(usize, u8, Vec<u8>)], c: u32, before: &str, after: &str, kinds: &[u8], scripts: &[u8], joins: &[u8], bidi: &[u8]) -> bool
+    ensures { specs.Decision bytes.now rows.now c before.now after.now kinds.now scripts.now joins.now bidi.now result }
 {
     let left = seek(before, true, 0, kinds, joins);
     let prev = seek(left.1, true, 0, kinds, joins);
@@ -236,9 +260,11 @@ pub fn classify(bytes: &[u8], rows: &[(usize, u8, Vec<u8>)], c: u32, before: &st
     let base = seek(v.1, true, 2, kinds, joins);
     let mode = following_mode(c);
     let next = seek(after, false, mode, kinds, joins);
+    let line = line_mode(c);
+    let back = seek(before, true, line, bidi, joins);
+    let ahead = seek(after, false, line, bidi, joins);
     expected(bytes, before.len(), rows, shape(joins, prev.0, right.0), c,
-        left.0, right.0, property(joins, joining.0), property(joins, right.0),
-        same_script(scripts, joining.0, right.0),
+        left.0, right.0, property(joins, joining.0), rtl(bidi, back.0, ahead.0),
         tagged(kinds, scripts, base.0, b'L'), tagged(kinds, scripts, v.0, b'V'),
         tagged(kinds, scripts, next.0, b'L'), boundary(right.0))
 }
@@ -248,7 +274,7 @@ pub type Entry = (Vec<u8>, usize, usize, usize, u8);
 pub const CLEAR: u8 = 0;
 pub const ACCEPTED: u8 = 1;
 pub const REVIEW: u8 = 2;
-pub const BINARY: u8 = 3;
+pub const SKIPPED: u8 = 3;
 pub const ERROR: u8 = 4;
 
 fn bucket(entry: &Entry) -> u8
@@ -277,26 +303,25 @@ pub fn totals(entries: &[Entry]) -> (usize, usize, usize, usize, usize)
     ensures partition { result.0 + result.1 + result.2 + result.3 + result.4 ≡ length entries.now }
 {
     (count(entries, CLEAR), count(entries, ACCEPTED), count(entries, REVIEW),
-        count(entries, BINARY), count(entries, ERROR))
+        count(entries, SKIPPED), count(entries, ERROR))
 }
 
-// 0 clean, 1 review, 2 incomplete, 3 scoped, 4 accepted.
-fn status(entries: &[Entry], strict: bool, skip: bool, stale: bool) -> u8
+// 0 clean, 1 review, 2 incomplete, 3 skipped, 4 accepted.
+fn status(entries: &[Entry], strict: bool) -> u8
     ensures {
         result ≡ specs.policy (length entries.now) (specs.tally 0 entries.now)
-            (specs.tally 2 entries.now) (specs.tally 3 entries.now) (specs.tally 4 entries.now) strict skip stale
+            (specs.tally 2 entries.now) (specs.tally 3 entries.now) (specs.tally 4 entries.now) strict
     }
     ensures clean { result ≡ 0 → (0 < length entries.now) × specs.Finished entries.now }
 {
-    let (clean, _, review, binary, errors) = totals(entries);
+    let (clean, _, review, skipped, errors) = totals(entries);
     if errors > 0 {
         return 2;
     }
-    if stale || review > 0 || (!skip && binary > 0)
-        || (strict && (entries.is_empty() || clean != entries.len())) {
+    if review > 0 || (strict && (entries.is_empty() || clean != entries.len())) {
         return 1;
     }
-    if entries.is_empty() || binary > 0 {
+    if entries.is_empty() || skipped > 0 {
         return 3;
     }
     if clean == entries.len() { 0 } else { 4 }
@@ -375,7 +400,7 @@ pub fn escape(path: &[u8]) -> Vec<u8>
     out
 }
 
-pub fn checked_status(names: &[Vec<u8>], entries: &[Entry], strict: bool, skip: bool, stale: bool) -> Option<u8>
+pub fn checked_status(names: &[Vec<u8>], entries: &[Entry], strict: bool) -> Option<u8>
     ensures { (result ≡ None) ↔ (names.now ≡ specs.paths entries.now → ⊥) }
     ensures summary {
         (state : ℕ) → result ≡ Some state →
@@ -383,10 +408,10 @@ pub fn checked_status(names: &[Vec<u8>], entries: &[Entry], strict: bool, skip: 
             × (specs.tally 0 entries.now + specs.tally 1 entries.now + specs.tally 2 entries.now
                 + specs.tally 3 entries.now + specs.tally 4 entries.now ≡ length names.now)
             × (state ≡ specs.policy (length names.now) (specs.tally 0 entries.now)
-                (specs.tally 2 entries.now) (specs.tally 3 entries.now) (specs.tally 4 entries.now) strict skip stale)
+                (specs.tally 2 entries.now) (specs.tally 3 entries.now) (specs.tally 4 entries.now) strict)
             × (state ≡ 0 → (0 < length names.now) × specs.Finished entries.now)
     }
 {
     if !accounted(names, entries) { return None; }
-    Some(status(entries, strict, skip, stale))
+    Some(status(entries, strict))
 }

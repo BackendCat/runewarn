@@ -1,0 +1,78 @@
+#!/usr/bin/env bash
+# Looks at the lines that a change adds, as Git has them, not as they are in the folder.
+#   runewarn-git                      what is staged for the next commit
+#   runewarn-git main...HEAD          what this branch adds
+#   runewarn-git COMMIT COMMIT        what the second has and the first doesn't
+#   ... -- PATTERN...                 only these files, or not these with ':!PATTERN' (Git's path patterns)
+# git config --add runewarn.exclude PATTERN leaves files out for good, in this clone.
+# --github before all else writes annotations. Nothing of the change is run, and no filter or attribute of it is used.
+# Exit status: 0 nothing to look at, 1 something to look at, 2 not finished.
+set -euo pipefail
+export LC_ALL=C GIT_NO_REPLACE_OBJECTS=1
+
+fail() { echo "runewarn-git: $1" >&2; exit 2; }
+
+flags=()
+if [[ ${1:-} == --github ]]; then flags=(--github); shift; fi
+range=()
+while (( $# )) && [[ $1 != -- ]]; do
+    [[ $1 != -* ]] || fail "unknown option $1"
+    range+=("$1"); shift
+done
+if (( $# )); then shift; fi
+(( ${#range[@]} <= 2 )) || fail 'at most two commits'
+# One name alone would compare with the files in the folder.
+(( ${#range[@]} != 1 )) || [[ ${range[0]} == *..* ]] || fail 'name two commits, or a range such as main...HEAD'
+(( ${#range[@]} )) || range=(--cached)
+
+here=$(dirname "$(readlink -f "$0")")
+scanner=${RUNEWARN:-}
+[[ -n $scanner || ! -x $here/runewarn ]] || scanner=$here/runewarn
+[[ -n $scanner ]] || scanner=$(command -v runewarn) || fail 'runewarn is not on the PATH'
+[[ $scanner == /* ]] || fail 'the PATH leads to runewarn by a relative folder'
+
+patterns=("$@")
+while IFS= read -r -d '' pattern; do
+    patterns+=(":(top,exclude)$pattern")
+done < <(git config -z --get-all runewarn.exclude || true)
+
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/runewarn.XXXXXXXXXX")
+trap 'rm -rf -- "$tmp"' EXIT
+mkdir "$tmp/files"
+: >"$tmp/list"
+
+# A file that only got another name adds nothing. Any other new name counts as a new file.
+compare=(git diff --raw --no-abbrev -M100% --no-ext-diff --no-textconv --ignore-submodules=none --diff-filter=d -z "${range[@]}" --)
+"${compare[@]}" "${patterns[@]}" >"$tmp/changes" || fail 'git cannot compare these'
+if (( ${#patterns[@]} )); then
+    "${compare[@]}" >"$tmp/every" || fail 'git cannot compare these'
+    left_out=$(( $(tr -cd '\0' <"$tmp/every" | wc -c) - $(tr -cd '\0' <"$tmp/changes" | wc -c) ))
+    (( left_out == 0 )) || echo "Some changed files are left out by a pattern."
+fi
+
+while IFS= read -r -d '' meta; do
+    read -r _ mode old new status <<<"$meta"
+    IFS= read -r -d '' path || fail 'git broke off'
+    if [[ $status == [RC]* ]]; then IFS= read -r -d '' path || fail 'git broke off'; continue; fi
+    case "/$path/" in *//*|*/../*|*/./*|*/.git/*) fail 'a path that Git forbids' ;; esac
+    case $mode in
+        100644|100755|120000) ;; # Git keeps the target of a link as its text.
+        160000) printf 'submodule not read: %q\n' "$path"; continue ;;
+        *) fail 'a change is not resolved yet' ;;
+    esac
+    [[ $path != */* ]] || mkdir -p -- "$tmp/files/${path%/*}"
+    git cat-file blob "$new" >"$tmp/files/$path" || fail 'git has not all of the changed files'
+    lines=all
+    if [[ $old != *[!0]* ]]; then :; else
+        # The two versions are compared by their numbers, so that .gitattributes can't call one binary.
+        git diff --text -U0 --inter-hunk-context=0 --no-color --no-ext-diff --no-textconv "$old" "$new" >"$tmp/diff" ||
+            fail 'git cannot compare two versions of a file'
+        lines=$(awk '/^@@ /{ split(substr($3, 2), at, ","); n = (at[2] == "") ? 1 : at[2];
+            if (n > 0) { printf "%s%d-%d", sep, at[1], at[1] + n - 1; sep = "," } }' "$tmp/diff")
+    fi
+    printf '%s\0%s\0' "$path" "$lines" >>"$tmp/list"
+done <"$tmp/changes"
+cd "$tmp/files"
+status=0
+"$scanner" --lines0 "${flags[@]}" <"$tmp/list" || status=$?
+exit "$status"

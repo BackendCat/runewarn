@@ -1,11 +1,7 @@
-module(name = "runewarn")
+module(
+    name = "runewarn",
+    version = "0.1.0",
+)
 
 bazel_dep(name = "rattle")
 local_path_override(module_name = "rattle", path = ".cache/upstream/rattle")
-
-bazel_dep(name = "passhash")
-git_override(
-    module_name = "passhash",
-    remote = "https://github.com/BackendCat/passhash.git",
-    tag = "v0.2.0",
-)

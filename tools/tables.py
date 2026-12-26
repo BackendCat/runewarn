@@ -13,6 +13,7 @@ SOURCES = {
     "emoji-variation-sequences": "ucd/emoji/",
     "emoji-zwj-sequences": "emoji/",
     "emoji-sequences": "emoji/",
+    "emoji-test": "emoji/",
     "DerivedJoiningType": "ucd/extracted/",
 }
 
@@ -56,10 +57,14 @@ def make_tables(files, out):
               if key == "White_Space" for c in group if c >= 128}
     names = {}
     marks = bytearray(0x110000)
-    for code, name, category, combining, *_ in rows(files["UnicodeData"]):
+    bidi = bytearray(len(marks))
+    bidi[10] = 10
+    for code, name, category, combining, direction, *_ in rows(files["UnicodeData"]):
         c = int(code, 16)
         if c in raw or c in spaces or c == 0x2800:
             names[c] = name
+        if direction in ("R", "AL", "AN"):
+            bidi[c] = ord("R")
         if category.startswith("L"):
             marks[c] = ord("L")
         if category == "Mn" and c not in raw:
@@ -84,16 +89,19 @@ def make_tables(files, out):
     for group, key in ranges(files["DerivedJoiningType"]):
         joining[group.start:group.stop] = key.encode() * len(group)
     runs = bytearray()
-    for value, group in itertools.groupby(marks + scripts + joining):
+    for value, group in itertools.groupby(marks + scripts + joining + bidi):
         runs.extend(struct.pack("<IB", sum(1 for _ in group), value))
     for name in names.values():
         if not name.isascii() or not name.isprintable() or any(ch in name for ch in ('"', chr(92), '%')):
             raise ValueError("unsafe character name")
     labels = "".join(f"{c} {name}\n" for c, name in sorted(names.items()))
     sequences = bytearray()
+    seen = set()
+    # emoji-test also has the spellings without U+FE0F that keyboards and older data give.
     for source in ("StandardizedVariants", "emoji-variation-sequences",
-                   "emoji-zwj-sequences", "emoji-sequences"):
-        for codes, kind, shape, *_ in rows(files[source]):
+                   "emoji-zwj-sequences", "emoji-sequences", "emoji-test"):
+        for codes, kind, *more in rows(files[source]):
+            shape = more[0] if more else ""
             if source == "emoji-sequences" and kind not in (
                     "RGI_Emoji_Tag_Sequence", "Emoji_Keycap_Sequence"):
                 continue
@@ -103,6 +111,9 @@ def make_tables(files, out):
                 if ord(ch) in raw:
                     back = len(word[:i].encode())
                     for form in forms:
+                        if (word, i, form) in seen:
+                            continue
+                        seen.add((word, i, form))
                         raw_word = word.encode()
                         sequences.extend(struct.pack("<IIBBB", ord(ch), ord(word[i-1]), back,
                                                      FORMS[form], len(raw_word)))

@@ -10,18 +10,26 @@ Occurs bytes at row back =
     back ≤ at × back < length row × at - back + length row ≤ length bytes
     × (drop (at - back) (take (at - back + length row) bytes) ≡ row)
 
-abbrev pub khmer : ℕ → Bool
-khmer c = leb 0x1780 c && leb c 0x17a2
+-- Thai, Lao, Myanmar and Khmer are written without spaces. U+200B marks where a line may break.
+abbrev pub unspaced : ℕ → Bool
+unspaced c =
+    (leb 0xe00 c && leb c 0xeff) || (leb 0x1000 c && leb c 0x109f) || (leb 0x1780 c && leb c 0x17ff)
+
+-- U+061C, U+200E and U+200F order the text around them, and are of use only in a line with right-to-left letters.
+abbrev pub order_mark : ℕ → Bool
+order_mark c = eqb c 0x61c || eqb c 0x200e || eqb c 0x200f
 
 -- Joining classes here use the short tags of DerivedJoiningType, as ASCII bytes.
-abbrev pub local : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → Bool → Bool → Bool
-local c at left right joining-left joining-right same-script conjunct =
+abbrev pub cursive : ℕ → Bool
+cursive joining = eqb joining 76 || eqb joining 68 || eqb joining 82
+
+abbrev pub local : ℕ → ℕ → ℕ → ℕ → ℕ → Bool → Bool → Bool
+local c at left right joining rtl conjunct =
     (eqb c 0xfeff && eqb at 0)
     || (eqb c 0x180e && leb 0x1828 left && leb left 0x1842 && (eqb right 0x1820 || eqb right 0x1821))
-    || (eqb c 0x200b && khmer left && khmer right)
-    || (eqb c 0x200c && same-script && (eqb joining-left 76 || eqb joining-left 68)
-        && (eqb joining-right 82 || eqb joining-right 68))
-    || ((eqb c 0x200c || eqb c 0x200d) && conjunct)
+    || (eqb c 0x200b && unspaced left && unspaced right)
+    || (order_mark c && rtl)
+    || ((eqb c 0x200c || eqb c 0x200d) && (cursive joining || conjunct))
 
 -- 0 denotes no script-specific letter. A joining control after a virama
 -- must have a letter of that script before the virama.
@@ -61,14 +69,19 @@ boundary c =
 abbrev pub tagged : List ℕ → List ℕ → ℕ → ℕ → ℕ
 tagged kinds scripts c tag = cond (eqb (property kinds c) tag) (property scripts c) 0
 
-abbrev pub same : List ℕ → ℕ → ℕ → Bool
-same scripts x y = ltb 0 (property scripts x) && eqb (property scripts x) (property scripts y)
+-- The line of a mark is searched up to the next right-to-left letter or line feed. The table gives
+-- 82 to such a letter, 10 to a line feed and 0 to all others.
+abbrev pub line_mode : ℕ → ℕ
+line_mode c = cond (order_mark c) 4 0
+
+abbrev pub rtl : List ℕ → ℕ → ℕ → Bool
+rtl bidi x y = eqb (property bidi x) 82 || eqb (property bidi y) 82
 
 -- Include the bytes that remain at each stop. These witnesses prevent
 -- joining across unrelated letters or across an intervening control.
 abbrev pub Decision : List ℕ → List Row → ℕ → List ℕ → List ℕ
-    → List ℕ → List ℕ → List ℕ → Bool → Type 0
-Decision bytes rows c before after kinds scripts joins result =
+    → List ℕ → List ℕ → List ℕ → List ℕ → Bool → Type 0
+Decision bytes rows c before after kinds scripts joins bidi result =
     (left : ℕ) × (l : List ℕ) × Found true 0 kinds joins before left l
     × (prev : ℕ) × (p : List ℕ) × Found true 0 kinds joins l prev p
     × (right : ℕ) × (r : List ℕ) × Found false 0 kinds joins after right r
@@ -76,8 +89,9 @@ Decision bytes rows c before after kinds scripts joins result =
     × (v : ℕ) × (h : List ℕ) × Found true 1 kinds joins before v h
     × (base : ℕ) × (b : List ℕ) × Found true 2 kinds joins h base b
     × (next : ℕ) × (n : List ℕ) × Found false (cond (eqb c 0x200c) 1 0) kinds joins after next n
+    × (back : ℕ) × (x : List ℕ) × Found true (line_mode c) bidi joins before back x
+    × (ahead : ℕ) × (y : List ℕ) × Found false (line_mode c) bidi joins after ahead y
     × ((result ≡ true) ↔ Expected bytes (length before) rows (shape joins prev right)
-        (local c (length before) left right (property joins joining) (property joins right)
-            (same scripts joining right)
+        (local c (length before) left right (property joins joining) (rtl bidi back ahead)
             (conjunct c (tagged kinds scripts base 76) (tagged kinds scripts v 86)
                 (tagged kinds scripts next 76) (boundary right))))

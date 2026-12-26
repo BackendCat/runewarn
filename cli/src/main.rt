@@ -1,48 +1,54 @@
 #![dialect(Rust)]
 #![targets("x86_64-linux")]
 
-mod approvals;
 mod context;
 mod input;
 mod output;
 mod unicode;
 
-use approvals::Approval;
 use context::Tables;
-use output::{Format, Place, Report, path_id};
-use std::collections::HashMap;
+use output::{Format, Kind, Place, Report};
 use std::ffi::OsString;
 use std::fs;
 use std::io::{self, Read, Write};
 use std::path::PathBuf;
 use std::process::exit;
 
+const VERSION: &str = "0.1.0";
 const LIMIT: usize = 262144;
 const HELP: &str = "\
 runewarn [OPTIONS] [--] PATH...
 git ls-files -z | runewarn --files0 [OPTIONS]
 
-Review invisible characters in UTF-8 text. Directories include dotfiles.
-  --wide         add non-ASCII spacing, C1, braille blank and noncharacters
-  --dicp         default Unicode Default_Ignorable_Code_Point set
-  --all          list every position and binary path, including accepted hits
-  --strict       fail on any hit, binary or empty scope
-  --files0       read NUL-terminated file names from stdin, no directories
-  --allow FILE   trusted approvals as JSON lines
-  --skip-binary  accept named NUL exclusions for trusted scope
-  --json | --sarif | --github  machine report or workflow annotations
-Exit 0 passes policy, 1 needs review, 2 means incomplete or invalid input.
+Finds characters in source text that no editor shows. Folders are read with all
+that is in them, except .git. Links are not followed.
+
+  --all      show each character, also those that are where they belong
+  --strict   fail for each invisible character and for each file not read
+  --wide     also look for unusual spaces, C1 controls and noncharacters
+  --files0   read file names from stdin, each ended by a NUL byte
+  --lines0   as --files0, and after each name the lines that count, also ended
+             by a NUL byte: all, or ranges such as 3-7,12-12
+  --json, --sarif, --github   other forms of the report
+
+Exit status: 0 nothing to look at, 1 something to look at, 2 not finished.
 ";
+
+// None stands for the whole file.
+type Lines = Option<Vec<(usize, usize)>>;
+
+struct Item {
+    path: PathBuf,
+    lines: Lines,
+    named: bool,
+}
 
 struct Options {
     format: Format,
     strict: bool,
     all: bool,
     wide: bool,
-    files0: bool,
-    skip: bool,
-    paths: Vec<PathBuf>,
-    approvals: Vec<Approval>,
+    items: Vec<Item>,
 }
 
 fn say(text: &str) {
@@ -51,63 +57,85 @@ fn say(text: &str) {
     exit(runewarn::exit_code(0, written) as i32);
 }
 
+fn number(text: &str) -> Option<usize> {
+    if text.is_empty() || !text.bytes().all(|b| b.is_ascii_digit()) { return None; }
+    text.parse().ok()
+}
+
+fn ranges(field: &[u8]) -> Option<Lines> {
+    let text = std::str::from_utf8(field).ok()?;
+    if text == "all" { return Some(None); }
+    let mut out = Vec::new();
+    if text.is_empty() { return Some(Some(out)); }
+    for part in text.split(',') {
+        let (first, last) = part.split_once('-')?;
+        let (first, last) = (number(first)?, number(last)?);
+        if first == 0 || first > last { return None; }
+        out.push((first, last));
+    }
+    Some(Some(out))
+}
+
+fn listed(with_lines: bool) -> Result<Vec<Item>, &'static str> {
+    let mut names = Vec::new();
+    io::stdin().read_to_end(&mut names).map_err(|_| "cannot read the list on stdin")?;
+    if names.last().is_some_and(|b| *b != 0) { return Err("the list on stdin is cut off: no NUL byte at its end"); }
+    let mut fields = Vec::new();
+    let mut start = 0;
+    for i in 0..names.len() {
+        if names[i] == 0 {
+            fields.push(&names[start..i]);
+            start = i + 1;
+        }
+    }
+    let step = if with_lines { 2 } else { 1 };
+    if fields.len() % step != 0 { return Err("the last name on stdin has no lines"); }
+    let mut items = Vec::new();
+    for record in fields.chunks_exact(step) {
+        if record[0].is_empty() { return Err("empty file name on stdin"); }
+        let lines = if with_lines { ranges(record[1]).ok_or("bad lines on stdin, see --help")? } else { None };
+        items.push(Item { path: PathBuf::from(OsString::from_vec(record[0].to_vec())), lines, named: false });
+    }
+    Ok(items)
+}
+
 fn options() -> Result<Options, &'static str> {
-    let mut opts = Options {
-        format: Format::Text, strict: false, all: false, wide: false, files0: false,
-        skip: false, paths: Vec::new(), approvals: Vec::new(),
-    };
-    let mut args = std::env::args_os().skip(1);
-    let mut literal = false;
-    let mut allow = false;
-    while let Some(arg) = args.next() {
+    let mut opts = Options { format: Format::Text, strict: false, all: false, wide: false, items: Vec::new() };
+    let mut formats = 0;
+    let (mut files0, mut lines0, mut literal) = (false, false, false);
+    for arg in std::env::args_os().skip(1) {
         let word = arg.as_os_str().as_bytes();
         if literal || !word.starts_with(b"-") {
-            opts.paths.push(PathBuf::from(arg));
+            opts.items.push(Item { path: PathBuf::from(arg), lines: None, named: true });
             continue;
         }
         match word {
             b"--" => literal = true,
             b"--help" | b"-h" => say(HELP),
-            b"--version" => say("runewarn 0.1.0\n"),
-            b"--json" if matches!(opts.format, Format::Text) => opts.format = Format::Json,
-            b"--sarif" if matches!(opts.format, Format::Text) => opts.format = Format::Sarif,
-            b"--github" if matches!(opts.format, Format::Text) => opts.format = Format::Github,
+            b"--version" => say(&format!("runewarn {}\n", VERSION)),
+            b"--json" => { opts.format = Format::Json; formats += 1; }
+            b"--sarif" => { opts.format = Format::Sarif; formats += 1; }
+            b"--github" => { opts.format = Format::Github; formats += 1; }
             b"--wide" => opts.wide = true,
-            b"--dicp" => opts.wide = false,
-            b"--skip-binary" => opts.skip = true,
-            b"--files0" => opts.files0 = true,
+            b"--files0" => files0 = true,
+            b"--lines0" => lines0 = true,
             b"--all" => opts.all = true,
-            b"--strict" => {
-                opts.strict = true;
-                opts.all = true;
-            }
-            b"--allow" if !allow => {
-                allow = true;
-                let path = PathBuf::from(args.next().ok_or("missing approval file")?);
-                opts.approvals = approvals::load(&path).ok_or("unreadable, invalid or duplicate approval")?;
-            }
-            _ => return Err("bad option, see --help"),
+            b"--strict" => opts.strict = true,
+            _ => return Err("unknown option, see --help"),
         }
     }
-    if opts.files0 != opts.paths.is_empty() { return Err("use paths or --files0, see --help"); }
-    if opts.files0 {
-        let mut names = Vec::new();
-        io::stdin().read_to_end(&mut names).map_err(|_| "cannot read file list")?;
-        let mut start = 0;
-        for i in 0..names.len() {
-            if names[i] == 0 {
-                if i == start { return Err("empty file name"); }
-                opts.paths.push(PathBuf::from(OsString::from_vec(names[start..i].to_vec())));
-                start = i + 1;
-            }
-        }
-        if start != names.len() { return Err("unterminated file name"); }
-    }
+    if formats > 1 { return Err("only one of --json, --sarif and --github"); }
+    let stdin = files0 || lines0;
+    if files0 && lines0 { return Err("only one of --files0 and --lines0"); }
+    if stdin && !opts.items.is_empty() { return Err("paths and a list on stdin do not go together"); }
+    if !stdin && opts.items.is_empty() { return Err("no path given, see --help"); }
+    if stdin { opts.items = listed(lines0)?; }
     Ok(opts)
 }
 
 struct Review {
-    opts: Options,
+    strict: bool,
+    wide: bool,
     tables: Tables,
     report: Report,
     delivered: Vec<Vec<u8>>,
@@ -125,145 +153,165 @@ fn main() {
     exit(run(opts).unwrap_or(2) as i32);
 }
 
-fn run(mut opts: Options) -> io::Result<u8> {
-    let mut paths = std::mem::take(&mut opts.paths);
-    paths.reverse();
-    let report = Report::open(opts.format)?;
-    let mut review = Review { opts, tables: Tables::load(), report, delivered: Vec::new(), entries: Vec::new() };
-    while let Some(path) = paths.pop() {
-        let info = fs::symlink_metadata(&path);
-        if !review.opts.files0 && matches!(&info, Ok(meta) if meta.is_dir()) {
-            review.directory(&path, &mut paths)?;
+fn run(opts: Options) -> io::Result<u8> {
+    let mut items = opts.items;
+    items.reverse();
+    let mut review = Review {
+        strict: opts.strict, wide: opts.wide, tables: Tables::load(),
+        report: Report::open(opts.format, opts.all || opts.strict, VERSION)?,
+        delivered: Vec::new(), entries: Vec::new(),
+    };
+    while let Some(item) = items.pop() {
+        let info = fs::symlink_metadata(&item.path);
+        if item.named && matches!(&info, Ok(meta) if meta.is_dir()) {
+            review.folder(&item.path, &mut items)?;
             continue;
         }
-        review.delivered.push(path.as_os_str().as_bytes().to_vec());
-        match info {
-            Ok(meta) if meta.is_file() => review.file(&path)?,
-            Ok(_) => review.error(&path, "expected regular file, check links and special files")?,
-            Err(_) => review.error(&path, "cannot stat path, check spelling and access")?,
-        }
+        review.visit(&item, info)?;
     }
-    for item in &review.opts.approvals {
-        if !item.used {
-            review.report.stale += 1;
-            review.report.event(&[], &item.path, "stale", "unmatched approval, review the file again", None, "", 1)?;
-        }
-    }
-    let Some(state) = runewarn::checked_status(&review.delivered, &review.entries, review.opts.strict,
-                                              review.opts.skip, review.report.stale != 0) else {
-        let _ = writeln!(io::stderr(), "runewarn: results do not match delivered paths");
+    let Some(state) = runewarn::checked_status(&review.delivered, &review.entries, review.strict) else {
+        let _ = writeln!(io::stderr(), "runewarn: the results do not match the list of files");
         return Ok(2);
     };
-    let written = review.report.finish(&review.entries, review.opts.wide, state).is_ok();
+    let written = review.report.finish(&review.entries, review.wide, state).is_ok();
     Ok(runewarn::exit_code(state, written))
 }
 
 impl Review {
-    fn error(&mut self, path: &PathBuf, message: &str) -> io::Result<()> {
-        let raw = path.as_os_str().as_bytes();
+    fn visit(&mut self, item: &Item, info: io::Result<fs::Metadata>) -> io::Result<()> {
+        let raw = item.path.as_os_str().as_bytes();
+        self.delivered.push(raw.to_vec());
+        match info {
+            Err(_) => self.error(raw, "cannot be found or looked at"),
+            Ok(meta) if meta.is_file() => self.file(item),
+            Ok(meta) if meta.is_symlink() && !item.named => self.skip(raw, Kind::Link),
+            Ok(meta) if meta.is_dir() => self.skip(raw, Kind::Folder),
+            Ok(meta) if meta.is_symlink() => self.error(raw, "is a link, name the file that it leads to"),
+            Ok(_) => self.error(raw, "is not a regular file"),
+        }
+    }
+
+    fn error(&mut self, raw: &[u8], message: &'static str) -> io::Result<()> {
         self.entries.push((raw.to_vec(), 0, 0, 1, runewarn::ERROR));
-        self.report.event(raw, &path_id(raw), "error", message, None, "", 1)
+        self.report.event(raw, Kind::Error, message, None)
     }
 
-    fn directory_error(&mut self, dir: &PathBuf, message: &str) -> io::Result<()> {
-        self.delivered.push(dir.as_os_str().as_bytes().to_vec());
-        self.error(dir, message)
+    fn skip(&mut self, raw: &[u8], kind: Kind) -> io::Result<()> {
+        self.entries.push((raw.to_vec(), 0, 0, 0, runewarn::SKIPPED));
+        self.report.event(raw, kind, kind.meaning(), None)
     }
 
-    fn directory(&mut self, dir: &PathBuf, paths: &mut Vec<PathBuf>) -> io::Result<()> {
-        let children = match fs::read_dir(dir) {
-            Ok(children) => children,
-            Err(_) => return self.directory_error(dir, "cannot list directory"),
-        };
+    fn folder(&mut self, dir: &PathBuf, items: &mut Vec<Item>) -> io::Result<()> {
         let mut names = Vec::new();
-        for child in children {
-            match child {
-                Ok(entry) => names.push(entry.path().as_os_str().as_bytes().to_vec()),
-                Err(_) => self.directory_error(dir, "cannot read directory entry")?,
-            }
+        let mut whole = true;
+        match fs::read_dir(dir) {
+            Err(_) => whole = false,
+            Ok(children) => for child in children {
+                match child {
+                    Ok(entry) if entry.file_name().as_os_str().as_bytes() == b".git" => (),
+                    Ok(entry) => names.push(entry.path().as_os_str().as_bytes().to_vec()),
+                    Err(_) => whole = false,
+                }
+            },
+        }
+        if !whole {
+            let raw = dir.as_os_str().as_bytes();
+            self.delivered.push(raw.to_vec());
+            self.error(raw, "cannot be listed")?;
         }
         names.sort();
         while let Some(name) = names.pop() {
-            paths.push(PathBuf::from(OsString::from_vec(name)));
+            let path = PathBuf::from(OsString::from_vec(name));
+            // A folder below is walked too. Links and special files are not what a person named.
+            let named = matches!(fs::symlink_metadata(&path), Ok(meta) if meta.is_dir());
+            items.push(Item { path, lines: None, named });
         }
         Ok(())
     }
 
-    fn file(&mut self, path: &PathBuf) -> io::Result<()> {
-        let input = match input::read(path) {
+    fn file(&mut self, item: &Item) -> io::Result<()> {
+        let raw = item.path.as_os_str().as_bytes();
+        let input = match input::read(&item.path) {
             Ok(input) => input,
-            Err(message) => return self.error(path, message),
+            Err(message) => return self.error(raw, message),
         };
-        let raw = path.as_os_str().as_bytes();
         let bytes = input.bytes.as_slice();
-        let kind = if bytes.contains(&0) {
-            self.report.binary(raw, self.opts.all)?;
-            runewarn::BINARY
-        } else {
-            match runewarn::scan(bytes, input.declared, LIMIT, self.opts.wide) {
-                None => {
-                    let message = match std::str::from_utf8(bytes) {
-                        Err(e) => format!("invalid UTF-8 at byte {}", e.valid_up_to()),
-                        Ok(_) => format!("more than {} findings", LIMIT),
-                    };
-                    self.report.event(raw, &path_id(raw), "error", &message, None, "", 1)?;
-                    runewarn::ERROR
-                }
+        let kind = match std::str::from_utf8(bytes) {
+            Ok(text) => match runewarn::scan(bytes, input.declared, LIMIT, self.wide) {
+                None => return self.error(raw, "has more than 262144 invisible characters"),
                 Some(hits) if hits.is_empty() => runewarn::CLEAR,
-                Some(hits) => self.findings(raw, std::str::from_utf8(bytes).unwrap(), &hits)?,
+                Some(hits) => if self.findings(item, bytes, &[(0, text, hits)])? { runewarn::REVIEW } else { runewarn::ACCEPTED },
+            },
+            Err(_) if bytes.contains(&0) => {
+                self.report.event(raw, Kind::Binary, Kind::Binary.meaning(), None)?;
+                runewarn::SKIPPED
+            }
+            Err(_) => {
+                let Some(parts) = self.stretches(bytes) else {
+                    return self.error(raw, "has more than 262144 invisible characters");
+                };
+                self.report.event(raw, Kind::Encoding, Kind::Encoding.meaning(), None)?;
+                if self.findings(item, bytes, &parts)? { runewarn::REVIEW } else { runewarn::SKIPPED }
             }
         };
         self.entries.push((raw.to_vec(), input.declared, bytes.len(), input.last, kind));
         Ok(())
     }
 
-    fn findings(&mut self, raw: &[u8], text: &str, hits: &[(usize, usize, u32)]) -> io::Result<u8> {
-        let path = path_id(raw);
-        let digest = approvals::digest(text.as_bytes());
+    // Text that is not UTF-8 as a whole: each valid stretch is scanned for itself.
+    fn stretches<'a>(&self, bytes: &'a [u8]) -> Option<Vec<(usize, &'a str, Vec<(usize, usize, u32)>)>> {
+        let mut out = Vec::new();
+        let mut room = LIMIT;
+        let mut at = 0;
+        while at < bytes.len() {
+            let rest = &bytes[at..];
+            let (size, bad) = match std::str::from_utf8(rest) {
+                Ok(_) => (rest.len(), 0),
+                Err(e) => (e.valid_up_to(), e.error_len().unwrap_or(rest.len() - e.valid_up_to())),
+            };
+            let part = &rest[..size];
+            let hits = runewarn::scan(part, size, room, self.wide)?;
+            if !hits.is_empty() {
+                room -= hits.len();
+                out.push((at, std::str::from_utf8(part).ok()?, hits));
+            }
+            at += size + bad;
+        }
+        Some(out)
+    }
+
+    // True if there is something to look at.
+    fn findings(&mut self, item: &Item, bytes: &[u8], parts: &[(usize, &str, Vec<(usize, usize, u32)>)]) -> io::Result<bool> {
+        let raw = item.path.as_os_str().as_bytes();
+        let mut found = false;
         let mut cursor = 0;
         let mut line = 1;
         let mut column = 1;
-        let mut outcome = runewarn::ACCEPTED;
-        let mut groups: HashMap<u32, usize> = HashMap::new();
-        let mut examples: Vec<(Place, usize)> = Vec::new();
-        for &(byte, end, code) in hits {
-            for ch in text[cursor..byte].chars() {
-                if ch == '\n' {
-                    line += 1;
-                    column = 1;
-                } else {
-                    column += 1;
+        for (offset, text, hits) in parts {
+            for &(start, stop, code) in hits {
+                let (byte, end) = (offset + start, offset + stop);
+                for &b in &bytes[cursor..byte] {
+                    if b == b'\n' {
+                        line += 1;
+                        column = 1;
+                    } else if b & 0xc0 != 0x80 {
+                        column += 1;
+                    }
                 }
-            }
-            cursor = byte;
-            let kind = if self.tables.expected(text, byte, end, code) {
-                self.report.expected += 1;
-                "expected"
-            } else if approvals::allowed(&mut self.opts.approvals, &path, &digest, byte, end) {
-                self.report.allowed += 1;
-                "allowed"
-            } else {
-                self.report.review += 1;
-                outcome = runewarn::REVIEW;
-                "review"
-            };
-            if !self.opts.all && kind != "review" { continue; }
-            let place = Place { line, column, byte, end, code };
-            if !self.opts.all && self.report.compact() {
-                if let Some(&index) = groups.get(&code) {
-                    examples[index].1 += 1;
+                cursor = byte;
+                // A byte order mark counts only at the start of the file, not of a stretch.
+                let kind = if !(code == 0xfeff && byte != 0 && start == 0) && self.tables.expected(text, start, stop, code) {
+                    Kind::Expected
+                } else if item.lines.as_ref().is_some_and(|l| !l.iter().any(|r| r.0 <= line && line <= r.1)) {
+                    Kind::Old
                 } else {
-                    groups.insert(code, examples.len());
-                    examples.push((place, 1));
-                }
-            } else {
-                self.report.event(raw, &path, kind, self.tables.name(code), Some(place), &digest, 1)?;
+                    found = true;
+                    Kind::Review
+                };
+                self.report.event(raw, kind, self.tables.name(code), Some(Place { line, column, byte, end, code }))?;
             }
         }
-        for (place, count) in examples {
-            let name = self.tables.name(place.code);
-            self.report.event(raw, &path, "review", name, Some(place), &digest, count)?;
-        }
-        Ok(outcome)
+        self.report.file_done(raw)?;
+        Ok(found)
     }
 }

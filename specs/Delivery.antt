@@ -26,12 +26,12 @@ Finished (e ∷ es) = (e.3 ≡ 0) × (e.1 ≡ e.2) × (e.4 ≡ 0) × Finished es
 abbrev pub Partition : List Entry → Type 0
 Partition es = tally 0 es + tally 1 es + tally 2 es + tally 3 es + tally 4 es ≡ length es
 
-abbrev pub policy : ℕ → ℕ → ℕ → ℕ → ℕ → Bool → Bool → Bool → ℕ
-policy total clean review binary errors strict skip stale =
+-- 0 clean, 1 review, 2 incomplete, 3 skipped, 4 accepted.
+abbrev pub policy : ℕ → ℕ → ℕ → ℕ → ℕ → Bool → ℕ
+policy total clean review skipped errors strict =
     cond (ltb 0 errors) 2
-    (cond (stale || ltb 0 review || (not skip && ltb 0 binary)
-           || (strict && (eqb total 0 || not (eqb clean total)))) 1
-    (cond (eqb total 0 || ltb 0 binary) 3
+    (cond (ltb 0 review || (strict && (eqb total 0 || not (eqb clean total)))) 1
+    (cond (eqb total 0 || ltb 0 skipped) 3
     (cond (eqb clean total) 0 4)))
 
 abbrev pub ReadThrough : Option OpenFile → List ℕ → Option OpenFile → Type 0
