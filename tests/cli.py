@@ -137,6 +137,7 @@ put("lines", "\u202e\n\u202e\n\u202e\n\u2764\ufe0f\n")
 for lines, code, state, want in [
         (b"all", 1, "review", ["review"] * 3 + ["expected"]), (b"", 0, "accepted", ["old"] * 3 + ["expected"]),
         (b"2-2", 1, "review", ["old", "review", "old", "expected"]), (b"4-9", 0, "accepted", ["old"] * 3 + ["expected"]),
+        (b"3-3,1-3,1-1,2-2", 1, "review", ["review"] * 3 + ["expected"]),
         (b"3-3,1-1", 1, "review", ["review", "old", "review", "expected"])]:
     assert kinds(code, state, "--all", "--lines0", data=b"lines\0" + lines + b"\0") == want
 report = doc(0, "accepted", "--lines0", data=b"lines\0" + b"\0")

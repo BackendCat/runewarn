@@ -78,6 +78,8 @@ fn ranges(field: &[u8]) -> Option<Lines> {
         if first == 0 || first > last { return None; }
         out.push((first, last));
     }
+    // Git supplies ordered ranges. Direct callers can supply overlaps in any order.
+    out.sort_unstable();
     Some(Some(out))
 }
 
@@ -337,6 +339,9 @@ impl Review {
         let mut cursor = 0;
         let mut line = 1;
         let mut column = 1;
+        // Hits follow file order, including across stretches of invalid UTF-8.
+        // Each range that ends before this line can be discarded for good.
+        let mut range = 0;
         for (offset, text, hits) in parts {
             for &(start, stop, code) in hits {
                 let (byte, end) = (offset + start, offset + stop);
@@ -349,10 +354,15 @@ impl Review {
                     }
                 }
                 cursor = byte;
+                if let Some(ranges) = &item.lines {
+                    while range < ranges.len() && ranges[range].1 < line {
+                        range += 1;
+                    }
+                }
                 // A byte order mark counts only at the start of the file, not of a stretch.
                 let kind = if !(code == 0xfeff && byte != 0 && start == 0) && self.tables.expected(text, start, stop, code) {
                     Kind::Expected
-                } else if item.lines.as_ref().is_some_and(|l| !l.iter().any(|r| r.0 <= line && line <= r.1)) {
+                } else if item.lines.as_ref().is_some_and(|l| range == l.len() || l[range].0 > line) {
                     Kind::Old
                 } else {
                     found = true;
