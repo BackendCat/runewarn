@@ -54,7 +54,7 @@ trap 'rm -rf -- "$tmp"' EXIT
 mkdir "$tmp/files"
 
 # A file that only got another name adds no lines. Any other new name counts as a new file.
-compare=(git diff --raw --no-abbrev -M100% --no-ext-diff --no-textconv --ignore-submodules=none --diff-filter=d -z "${range[@]}" --)
+compare=(git diff --raw --no-relative --no-abbrev -M100% --no-ext-diff --no-textconv --ignore-submodules=none --diff-filter=d -z "${range[@]}" --)
 "${compare[@]}" "${patterns[@]}" >"$tmp/changes" || fail 'git cannot compare these'
 if (( ${#patterns[@]} )); then
     "${compare[@]}" >"$tmp/every" || fail 'git cannot compare these'
