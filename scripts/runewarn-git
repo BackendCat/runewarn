@@ -51,7 +51,7 @@ if (( ${#patterns[@]} )); then
 fi
 
 while IFS= read -r -d '' meta; do
-    read -r _ mode old new status <<<"$meta"
+    read -r previous mode old new status <<<"$meta"
     IFS= read -r -d '' path || fail 'git broke off'
     if [[ $status == [RC]* ]]; then IFS= read -r -d '' path || fail 'git broke off'; continue; fi
     case "/$path/" in *//*|*/../*|*/./*|*/.git/*) fail 'a path that Git forbids' ;; esac
@@ -63,7 +63,7 @@ while IFS= read -r -d '' meta; do
     [[ $path != */* ]] || mkdir -p -- "$tmp/files/${path%/*}"
     git cat-file blob "$new" >"$tmp/files/$path" || fail 'git has not all of the changed files'
     lines=all
-    if [[ $old != *[!0]* ]]; then :; else
+    if [[ $previous != :160000 && $old == *[!0]* ]]; then
         # The two versions are compared by their numbers, so that .gitattributes can't call one binary.
         git diff --text -U0 --inter-hunk-context=0 --no-color --no-ext-diff --no-textconv "$old" "$new" >"$tmp/diff" ||
             fail 'git cannot compare two versions of a file'

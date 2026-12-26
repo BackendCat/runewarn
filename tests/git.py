@@ -115,6 +115,26 @@ os.chdir("..")
 git("config", "--unset-all", "runewarn.exclude")
 git("reset", "-q", "--hard")
 
+# A mark from before between two changed lines, and a file that gets another name and a mark at once.
+Path("long").write_text("".join(f"line {i}\n" for i in range(40)) + f"{M}\n" + "end\n" * 3)
+commit()
+Path("long").write_text(Path("long").read_text().replace("line 39", "line x").replace("end\nend\nend", "end\nx\nend"))
+git("add", "-A")
+assert "1 from before" in run(0, script)
+git("mv", "long", "longer")
+Path("longer").write_text(Path("longer").read_text().replace("line 7", "line 7" + M))
+git("add", "-A")
+assert "longer:8:7: " in run(1, script)
+git("reset", "-q", "--hard")
+
+# A submodule turned into a file has no old blob to compare.
+git("update-index", "--add", "--cacheinfo", "160000," + start + ",former")
+git("commit", "-qm", "module")
+Path("former").write_text(M)
+git("add", "former")
+assert "former:1:1: " in run(1, script)
+git("reset", "-q", "--hard")
+
 # Two commits, and a branch that is behind.
 git("switch", "-qc", "topic", start)
 Path("topic").write_text(f"x{M}")
