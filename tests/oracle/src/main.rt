@@ -1,0 +1,74 @@
+#![dialect(Rust)]
+#![targets("x86_64-linux")]
+
+use hidden::{feed, marked, scan, scan_chunks};
+use std::fs;
+
+fn splits(bytes: &[u8], valid: bool) {
+    let flat = scan(bytes, bytes.len(), bytes.len(), true);
+    assert!(flat.is_some() == valid);
+    for i in 0..=bytes.len() {
+        let chunks = [bytes[..i].to_vec(), Vec::new(), bytes[i..].to_vec()];
+        assert!(scan_chunks(&chunks, bytes.len(), bytes.len(), true) == flat);
+    }
+}
+
+fn main() {
+    let chunks = [vec![65], vec![0xc3], vec![0x80]];
+    assert!(scan_chunks(&chunks, 2, 5, true).is_none());
+    assert!(scan_chunks(&chunks, 4, 5, true).is_none());
+    let mut pending = vec![65];
+    assert!(!feed(&mut pending, &[1, 2], 2));
+    assert!(pending == vec![65]);
+    assert!(scan(&[0xc2, 0xad, 0xc2, 0xad], 4, 1, true).is_none());
+    for text in ["plain", "\u{1820}\u{180b}", "\u{1f469}\u{200d}\u{1f4bb}", "a\u{e0100}b\u{200f}"] {
+        splits(text.as_bytes(), true);
+    }
+
+    let go = fs::read("go.rows").unwrap();
+    let mut at = 0;
+    let mut n = 0;
+    while at < go.len() {
+        let end = at + 2 + go[at + 1] as usize;
+        splits(&go[at + 2..end], go[at] == 1);
+        at = end;
+        n += 1;
+    }
+    assert!(n == 55);
+    for path in ["commenting-out.txt", "stretched-string.txt", "invisible-function.txt", "homoglyph-function.txt"] {
+        splits(&fs::read(path).unwrap(), true);
+    }
+    for path in ["sequences", "wrong-forms", "local", "invalid-context", "outside", "isolated"] {
+        for line in fs::read(path).unwrap().split(|b| *b == b'\n') {
+            splits(line, true);
+        }
+    }
+
+    let flags = fs::read("flags").unwrap();
+    assert!(flags.len() == 0x110000);
+    let mut all = String::new();
+    let mut narrow = Vec::new();
+    let mut wide = Vec::new();
+    let mut scalars = 0;
+    for (n, &flag) in flags.iter().enumerate() {
+        let code = n as u32;
+        let Some(ch) = char::from_u32(code) else { continue; };
+        scalars += 1;
+        let start = all.len();
+        all.push(ch);
+        let hit = (start, all.len(), code);
+        if flag == 1 { narrow.push(hit); }
+        if flag != 0 { wide.push(hit); }
+        assert!(marked(false, code) == (flag == 1));
+        assert!(marked(true, code) == (flag != 0));
+        let bytes = &all.as_bytes()[start..];
+        splits(bytes, true);
+        for len in 1..bytes.len() {
+            assert!(scan(&bytes[..len], len, 1, true).is_none());
+        }
+    }
+    assert!(scalars == 1112064);
+    assert!(scan(all.as_bytes(), all.len(), narrow.len(), false) == Some(narrow));
+    assert!(scan(all.as_bytes(), all.len(), wide.len(), true) == Some(wide));
+    println!("Checked splits, prefixes, membership and spans on {} scalars", scalars);
+}

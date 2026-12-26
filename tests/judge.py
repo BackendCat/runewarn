@@ -3,7 +3,6 @@
 import ast
 import hashlib
 import json
-import os
 from pathlib import Path
 import re
 import subprocess
@@ -50,7 +49,7 @@ def go_tests():
             data = ast.literal_eval("b" + s) if "\\x" in s else ast.literal_eval(s).encode()
         rows.append((list(data), valid == "true"))
     assert len(rows) == 55
-    (work / "go.json").write_text(json.dumps(rows))
+    (work / "go.rows").write_bytes(b"".join(bytes([valid, len(row), *row]) for row, valid in rows))
 
 
 raw = prop("DerivedCoreProperties", "Default_Ignorable_Code_Point")
@@ -80,7 +79,7 @@ for row in (home / "NameAliases.txt").read_text().splitlines():
 
 def compare(path, kinds):
     text = path.read_bytes().decode()
-    proc = subprocess.run([exe, "--json", "--all", path], capture_output=True, timeout=30)
+    proc = subprocess.run([exe, "--json", "--wide", "--all", path], capture_output=True, timeout=30)
     result = json.loads(proc.stdout)
     assert result["counts"]["errors"] == 0 and proc.returncode in (0, 1)
     got = result["events"]
@@ -160,5 +159,4 @@ for stem, n, digest in [
     compare(external(stem + ".txt", samples + stem + ".js", digest), ["review"] * n)
     print(stem, n)
 
-subprocess.run(["cargo", "test", "--release", "--locked", "--", "--include-ignored"],
-               env=dict(os.environ, HIDDEN_ORACLE=str(work), HIDDEN_UCD=str(home)), check=True)
+subprocess.run([Path(sys.argv[4]).resolve()], cwd=work, check=True, timeout=120)

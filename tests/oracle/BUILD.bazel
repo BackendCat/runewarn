@@ -1,0 +1,11 @@
+load("@rattle//bazel:rules.bzl", "rattle_binary")
+
+rattle_binary(
+    name = "oracle",
+    o3 = True,
+    whole_program = True,
+    deps = [
+        "//:hidden",
+        "@rattle//library/std",
+    ],
+)
