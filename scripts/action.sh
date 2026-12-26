@@ -51,7 +51,6 @@ while IFS= read -r -d '' meta; do
     IFS= read -r -d '' _ || fail 'missing path'
     if [[ $status == [RC]* ]]; then
         IFS= read -r -d '' _ || fail 'missing destination'
-        continue
     fi
     if [[ $mode == 160000 ]]; then continue; fi
     if [[ $previous != :160000 && $old == *[!0]* ]]; then echo "$old"; fi

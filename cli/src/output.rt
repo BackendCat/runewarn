@@ -28,6 +28,7 @@ impl Kind {
 }
 
 pub struct Place {
+    // 0 stands for the name of the file. Then the bytes count in the name.
     pub line: usize,
     pub column: usize,
     pub byte: usize,
@@ -97,8 +98,9 @@ fn advice(code: u32) -> &'static str {
         0x180b..=0x180d | 0x180f | 0xfe00..=0xfe0f | 0xe0100..=0xe01ef => "belongs to no listed character before it, can carry hidden data",
         0xe0000..=0xe007f => "can carry hidden text",
         0x115f | 0x1160 | 0x3164 | 0xffa0 | 0x2800 => "looks like a space, but can be a name in code",
+        0x0085 | 0x2028..=0x2029 => "ends a line for some compilers, so code can follow a comment",
         0x00ad | 0x200b..=0x200d | 0x2060 | 0xfeff => "makes two texts differ that look the same",
-        0xa0 | 0x1680 | 0x2000..=0x200a | 0x2028..=0x2029 | 0x202f | 0x205f | 0x3000 => "is not the space of the space bar",
+        0xa0 | 0x1680 | 0x2000..=0x200a | 0x202f | 0x205f | 0x3000 => "is not the space of the space bar",
         _ => "is not shown",
     }
 }
@@ -148,14 +150,15 @@ impl Report {
             Kind::Old => "was there before",
             _ => advice(p.code),
         };
-        let message = format!("{}:{}:{}: {}: {}", shown(raw), p.line, p.column, what, why);
+        let place = if p.line == 0 { String::from(" in its name") } else { format!("{}:{}", p.line, p.column) };
+        let message = format!("{}:{}: {}: {}", shown(raw), place, what, why);
         if self.format == Format::Text { return writeln!(self.sink, "{}", message); }
         if kind != Kind::Review {
-            return writeln!(self.sink, "{}:{}:{}: {}: {}", escaped(raw), p.line, p.column, what, why);
+            return writeln!(self.sink, "{}:{}: {}: {}", escaped(raw), place, what, why);
         }
         // A name that is not UTF-8 cannot be told to GitHub. The message still has it.
         let file = match std::str::from_utf8(raw) {
-            Ok(name) => format!(" file={},line={},title=invisible character", workflow(name, true), p.line),
+            Ok(name) => format!(" file={},line={},title=invisible character", workflow(name, true), p.line.max(1)),
             Err(_) => String::new(),
         };
         writeln!(self.sink, "::error{}::{}", file, workflow(&message, false))
@@ -208,9 +211,14 @@ impl Report {
         let mut region = String::new();
         let mut message = String::from(name);
         if let Some(p) = place {
-            fields = format!(",\"line\":{},\"column\":{},\"byte\":{},\"end\":{},\"code\":\"U+{:04X}\"", p.line, p.column, p.byte, p.end, p.code);
-            region = format!(",\"region\":{{\"startLine\":{},\"startColumn\":{},\"byteOffset\":{},\"byteLength\":{}}}",
-                p.line, p.column, p.byte, p.end - p.byte);
+            fields = format!(",\"byte\":{},\"end\":{},\"code\":\"U+{:04X}\"", p.byte, p.end, p.code);
+            if p.line == 0 {
+                fields.push_str(",\"in_name\":true");
+            } else {
+                fields.push_str(&format!(",\"line\":{},\"column\":{}", p.line, p.column));
+                region = format!(",\"region\":{{\"startLine\":{},\"startColumn\":{},\"byteOffset\":{},\"byteLength\":{}}}",
+                    p.line, p.column, p.byte, p.end - p.byte);
+            }
             message = format!("U+{:04X} {}", p.code, name);
             if kind == Kind::Review { message.push_str(&format!(": {}", advice(p.code))); }
         }

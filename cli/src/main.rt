@@ -16,6 +16,8 @@ use std::process::exit;
 
 const VERSION: &str = "0.1.0";
 const LIMIT: usize = 262144;
+// Git looks for a NUL byte this far before it calls a file binary, and so does GitHub. A later one doesn't hide the text from a reader.
+const HEAD: usize = 8000;
 const HELP: &str = "\
 runewarn [OPTIONS] [--] PATH...
 git ls-files -z | runewarn --files0 [OPTIONS]
@@ -28,7 +30,8 @@ Find Unicode marks that can be hard to see. Walk named folders except for
   --wide     also look for unusual spaces, C1 controls and noncharacters
   --files0   read file names from stdin, each ended by a NUL byte
   --lines0   as --files0, and after each name the lines that count, also ended
-             by a NUL byte: all, or ranges such as 3-7,12-12
+             by a NUL byte: all for a new file, moved for a new name only,
+             or ranges such as 3-7,12-12
   --json, --sarif, --github   other forms of the report
 
 Exit status: 0 nothing to look at, 1 something to look at, 2 not finished.
@@ -40,6 +43,8 @@ type Lines = Option<Vec<(usize, usize)>>;
 struct Item {
     path: PathBuf,
     lines: Lines,
+    // The name counts too: it is new, or whole files are checked.
+    fresh: bool,
     named: bool,
 }
 
@@ -93,8 +98,12 @@ fn listed(with_lines: bool) -> Result<Vec<Item>, &'static str> {
     let mut items = Vec::new();
     for record in fields.chunks_exact(step) {
         if record[0].is_empty() { return Err("empty file name on stdin"); }
-        let lines = if with_lines { ranges(record[1]).ok_or("bad lines on stdin, see --help")? } else { None };
-        items.push(Item { path: PathBuf::from(OsString::from_vec(record[0].to_vec())), lines, named: false });
+        let moved = with_lines && record[1] == b"moved";
+        let lines = if moved { Some(Vec::new()) }
+            else if with_lines { ranges(record[1]).ok_or("bad lines on stdin, see --help")? }
+            else { None };
+        let fresh = moved || lines.is_none();
+        items.push(Item { path: PathBuf::from(OsString::from_vec(record[0].to_vec())), lines, fresh, named: false });
     }
     Ok(items)
 }
@@ -106,7 +115,7 @@ fn options() -> Result<Options, &'static str> {
     for arg in std::env::args_os().skip(1) {
         let word = arg.as_os_str().as_bytes();
         if literal || !word.starts_with(b"-") {
-            opts.items.push(Item { path: PathBuf::from(arg), lines: None, named: true });
+            opts.items.push(Item { path: PathBuf::from(arg), lines: None, fresh: true, named: true });
             continue;
         }
         match word {
@@ -192,6 +201,7 @@ impl Review {
     }
 
     fn error(&mut self, raw: &[u8], message: &'static str) -> io::Result<()> {
+        self.report.file_done(raw)?;
         self.entries.push((raw.to_vec(), 0, 0, 1, runewarn::ERROR));
         self.report.event(raw, Kind::Error, message, None)
     }
@@ -224,7 +234,7 @@ impl Review {
             let path = PathBuf::from(OsString::from_vec(name));
             // A folder below is walked too. Links and special files are not what a person named.
             let named = matches!(fs::symlink_metadata(&path), Ok(meta) if meta.is_dir());
-            items.push(Item { path, lines: None, named });
+            items.push(Item { path, lines: None, fresh: true, named });
         }
         Ok(())
     }
@@ -236,8 +246,9 @@ impl Review {
             Err(message) => return self.error(raw, message),
         };
         let bytes = input.bytes.as_slice();
+        let name = if item.fresh { self.name(raw)? } else { runewarn::CLEAR };
         let kind = match std::str::from_utf8(bytes) {
-            Err(_) if bytes.contains(&0) => {
+            Err(_) if bytes[..bytes.len().min(HEAD)].contains(&0) => {
                 self.report.event(raw, Kind::Binary, Kind::Binary.meaning(), None)?;
                 runewarn::SKIPPED
             }
@@ -254,8 +265,26 @@ impl Review {
                 if self.findings(item, bytes, &parts)? { runewarn::REVIEW } else { runewarn::SKIPPED }
             }
         };
+        self.report.file_done(raw)?;
+        let kind = if name == runewarn::REVIEW || kind == runewarn::CLEAR { name } else { kind };
         self.entries.push((raw.to_vec(), input.declared, bytes.len(), input.last, kind));
         Ok(())
+    }
+
+    fn name(&mut self, raw: &[u8]) -> io::Result<u8> {
+        let mut verdict = runewarn::CLEAR;
+        // A name has a few thousand bytes at most, so the limit of marks is out of reach.
+        for (offset, text, hits) in self.stretches(raw).unwrap_or_default() {
+            for (start, stop, code) in hits {
+                // A byte order mark has no place in a name.
+                let expected = code != 0xfeff && self.tables.expected(text, start, stop, code);
+                let kind = if expected { Kind::Expected } else { Kind::Review };
+                if verdict != runewarn::REVIEW { verdict = if expected { runewarn::ACCEPTED } else { runewarn::REVIEW }; }
+                let place = Place { line: 0, column: 0, byte: offset + start, end: offset + stop, code };
+                self.report.event(raw, kind, self.tables.name(code), Some(place))?;
+            }
+        }
+        Ok(verdict)
     }
 
     // Text that is not UTF-8 as a whole: each valid stretch is scanned for itself.
@@ -311,7 +340,6 @@ impl Review {
                 self.report.event(raw, kind, self.tables.name(code), Some(Place { line, column, byte, end, code }))?;
             }
         }
-        self.report.file_done(raw)?;
         Ok(found)
     }
 }

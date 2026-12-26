@@ -5,9 +5,10 @@
 #   runewarn-git COMMIT COMMIT        what the second has and the first doesn't
 #   ... -- PATTERN...                 only these files, or not these with ':!PATTERN' (Git's path patterns)
 # git config --add runewarn.exclude PATTERN leaves files out for good, in this clone.
-# --github before all else writes annotations. Nothing of the change is run, and no filter or attribute of it is used.
+# The name of a file counts if it is new. --github before all else writes annotations. Nothing of the change is run, and no filter or attribute of it is used.
 # Exit status: 0 nothing to look at, 1 something to look at, 2 not finished.
-set -euo pipefail
+# No file is written twice (-C): a damaged tree can name one path two times.
+set -euo pipefail -C
 export LC_ALL=C GIT_NO_REPLACE_OBJECTS=1
 
 fail() { echo "runewarn-git: $1" >&2; exit 2; }
@@ -39,9 +40,8 @@ done < <(git config -z --get-all runewarn.exclude || true)
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/runewarn.XXXXXXXXXX")
 trap 'rm -rf -- "$tmp"' EXIT
 mkdir "$tmp/files"
-: >"$tmp/list"
 
-# A file that only got another name adds nothing. Any other new name counts as a new file.
+# A file that only got another name adds no lines. Any other new name counts as a new file.
 compare=(git diff --raw --no-abbrev -M100% --no-ext-diff --no-textconv --ignore-submodules=none --diff-filter=d -z "${range[@]}" --)
 "${compare[@]}" "${patterns[@]}" >"$tmp/changes" || fail 'git cannot compare these'
 if (( ${#patterns[@]} )); then
@@ -53,25 +53,27 @@ fi
 while IFS= read -r -d '' meta; do
     read -r previous mode old new status <<<"$meta"
     IFS= read -r -d '' path || fail 'git broke off'
-    if [[ $status == [RC]* ]]; then IFS= read -r -d '' path || fail 'git broke off'; continue; fi
+    lines=all
+    if [[ $status == R* ]]; then IFS= read -r -d '' path || fail 'git broke off'; lines=moved; fi
     case "/$path/" in *//*|*/../*|*/./*|*/.git/*) fail 'a path that Git forbids' ;; esac
     case $mode in
         100644|100755|120000) ;; # Git keeps the target of a link as its text.
         160000) printf 'submodule not read: %q\n' "$path"; continue ;;
         *) fail 'a change is not resolved yet' ;;
     esac
-    [[ $path != */* ]] || mkdir -p -- "$tmp/files/${path%/*}"
+    [[ $path != */* ]] || mkdir -p -- "$tmp/files/${path%/*}" || fail 'a path that this system cannot hold'
     git cat-file blob "$new" >"$tmp/files/$path" || fail 'git has not all of the changed files'
-    lines=all
-    if [[ $previous != :160000 && $old == *[!0]* ]]; then
+    if [[ $status != R* && $previous != :160000 && $old == *[!0]* ]]; then
         # The two versions are compared by their numbers, so that .gitattributes can't call one binary.
-        git diff --text -U0 --inter-hunk-context=0 --no-color --no-ext-diff --no-textconv "$old" "$new" >"$tmp/diff" ||
+        git diff --text -U0 --inter-hunk-context=0 --no-color --no-ext-diff --no-textconv "$old" "$new" >|"$tmp/diff" ||
             fail 'git cannot compare two versions of a file'
         lines=$(awk '/^@@ /{ split(substr($3, 2), at, ","); n = (at[2] == "") ? 1 : at[2];
             if (n > 0) { printf "%s%d-%d", sep, at[1], at[1] + n - 1; sep = "," } }' "$tmp/diff")
+        # Without a hunk Git has not compared them. Then the whole file counts.
+        [[ $old == "$new" ]] || grep -q '^@@ ' "$tmp/diff" || lines=all
     fi
-    printf '%s\0%s\0' "$path" "$lines" >>"$tmp/list"
-done <"$tmp/changes"
+    printf '%s\0%s\0' "$path" "$lines" >&3
+done <"$tmp/changes" 3>"$tmp/list"
 cd "$tmp/files"
 status=0
 "$scanner" --lines0 "${flags[@]}" <"$tmp/list" || status=$?

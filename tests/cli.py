@@ -49,6 +49,14 @@ assert kinds(1, "review", "--strict", "binary") == ["binary"]
 # A NUL byte in text does not make it binary, and a mark beside it is found.
 put("nul", "/* \0 */ a\u202e")
 assert kinds(1, "review", "nul") == ["review"]
+# Only what Git and GitHub take for binary is left out. A bad byte further down doesn't hide the rest of a file.
+put("late", b"a\xe2\x80\xae\n" + b"x" * 7995 + b"\0\xff")
+assert kinds(1, "review", "late") == ["encoding", "review"]
+put("late", b"a\xe2\x80\xae\n" + b"x" * 7994 + b"\0\xff")
+assert kinds(0, "skipped", "late") == ["binary"]
+# These end a line of JavaScript or C#, and Git shows none of them.
+put("breaks", "// one\u2028two()\n// one\u2029two()\n// one\u0085two()\n")
+assert [e["code"] for e in doc(1, "review", "breaks")["events"]] == ["U+2028", "U+2029", "U+0085"]
 # Other encodings: each valid stretch is read, with the right place.
 put("latin", b"# \xe9t\xe9\nname\n")
 assert kinds(0, "skipped", "latin") == ["encoding"]
@@ -122,27 +130,51 @@ for lines, code, state, want in [
 report = doc(0, "accepted", "--lines0", data=b"lines\0" + b"\0")
 assert report["events"] == [] and report["counts"]["old"] == 3
 
+# A new name counts, whether the file is new or moved. An old one doesn't.
+for name, code, want in [("a\u200bb.js", 1, ["review"]), ("\u0646\u0645\u06cc\u200c\u062e", 0, ["expected"]), ("\ufeffa", 1, ["review"])]:
+    put(name, "plain\n")
+    raw = name.encode()
+    for lines in (b"all", b"moved"):
+        report = doc(code, "review" if code else "accepted", "--all", "--lines0", data=raw + b"\0" + lines + b"\0")
+        assert [e["kind"] for e in report["events"]] == want and report["events"][0]["in_name"] is True, report
+    assert kinds(0, "clean", "--all", "--lines0", data=raw + b"\0" + b"1-1\0") == []
+    assert kinds(code, "review" if code else "accepted", "--all", name) == want
+put("a\u200bb.js", "\u202e")
+event, inside = doc(1, "review", "a\u200bb.js")["events"]
+assert (event["byte"], event["end"], event["code"]) == (1, 4, "U+200B") and "line" not in event and inside["line"] == 1
+assert kinds(1, "review", "--all", "--lines0", data="a\u200bb.js".encode() + b"\0moved\0") == ["review", "old"]
+out = call(1, "a\u200bb.js").stdout.splitlines()
+assert out[0].startswith(b"a%E2%80%8Bb.js: in its name: U+200B ") and out[1].startswith(b"a%E2%80%8Bb.js:1:1: U+202E "), out
+assert call(1, "--github", "a\u200bb.js").stdout.startswith(b"::error file=a\xe2\x80\x8bb.js,line=1,")
+result = json.loads(call(1, "--sarif", "a\u200bb.js").stdout)["runs"][0]["results"][0]
+assert "region" not in result["locations"][0]["physicalLocation"]
+put("a\u200bb.png", b"\x89PNG\0\xff")
+assert kinds(1, "review", "a\u200bb.png") == ["review", "binary"]
+put("a\u200bb.many", "\u202e" * 262145)
+assert kinds(2, "incomplete", "a\u200bb.many") == ["review", "error"]
+
 # Names, in each form of the report.
 raw = bytes(b for b in range(1, 256) if b != 47)
 for name in [b"--help", b'%"\\\x01\t\n\r\x1b\xff?#:,', b"::error file=X::", b"abc\xe2\x80\xae", b" #[]@", raw]:
     put(os.fsdecode(name), "\n\u202e")
-    event, = doc(1, "review", "--files0", data=name + b"\0")["events"]
+    *named, event = doc(1, "review", "--files0", data=name + b"\0")["events"]
+    assert len(named) == (b"\xe2\x80\xae" in name)
     assert unquote_to_bytes(event["path"]) == name
     assert event["path"] == quote_from_bytes(name).replace("~", "%7E")
     run, = json.loads(call(1, "--sarif", "--files0", data=name + b"\0").stdout)["runs"]
-    result, = run["results"]
+    result = run["results"][-1]
     place = result["locations"][0]["physicalLocation"]
     assert unquote_to_bytes(place["artifactLocation"]["uri"]) == name
     assert result["properties"] == event and place["region"]["startLine"] == 2
     text = call(1, "--files0", data=name + b"\0").stdout
-    assert len(text.splitlines()) == 2 and b"\x1b" not in text and b"\xe2\x80\xae" not in text
+    assert len(text.splitlines()) == 2 + len(named) and b"\x1b" not in text and b"\xe2\x80\xae" not in text
     for more in ([], ["--all"]):
         text = call(1, "--github", *more, "--files0", data=name + b"\0").stdout
         commands = [l for l in text.split(b"\n") if l.startswith(b"::")]
-        assert len(commands) == 1 and commands[0].startswith(b"::error") and b"\r" not in text, text
+        assert len(commands) == 1 + len(named) and commands[-1].startswith(b"::error") and b"\r" not in text, text
     put("strange", b"\x00\xff")
     os.replace("strange", os.fsdecode(name))
-    assert not any(l.startswith(b"::") for l in call(0, "--github", "--files0", data=name + b"\0").stdout.split(b"\n"))
+    assert len(named) == sum(l.startswith(b"::") for l in call(len(named), "--github", "--files0", data=name + b"\0").stdout.split(b"\n"))
 put("line\nbreak", "\u202e")
 out = call(1, "--github", "line\nbreak").stdout
 assert b"file=line%0Abreak," in out and len(out.splitlines()) == 2

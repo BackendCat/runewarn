@@ -100,7 +100,7 @@ Path("tests/bidi").write_text(M)
 git("add", "-A")
 git("update-index", "--add", "--cacheinfo", "160000," + start + ",module")
 out = run(1, script)
-assert "%3A%0A%3A%3Aerror" in out and "link:1:3: " in out and "tests/bidi:1:1: " in out and "new:" not in out and "submodule not read: module" in out, out
+assert "%3A%0A%3A%3Aerror" in out and "link:1:3: " in out and "tests/bidi:1:1: " in out and "new:" not in out and "2 from before" in out and "submodule not read: module" in out, out
 out = run(1, script, "--github")
 assert sum(l.startswith("::") for l in out.split("\n")) == 3, out
 assert "tests/bidi" not in run(1, script, "--", ":!tests")
@@ -126,6 +126,30 @@ Path("longer").write_text(Path("longer").read_text().replace("line 7", "line 7" 
 git("add", "-A")
 assert "longer:8:7: " in run(1, script)
 git("reset", "-q", "--hard")
+
+# A new name counts, of a new file and of a moved one. An old name doesn't.
+Path(f"o{M}ld").write_text("plain\n")
+git("add", "-A")
+assert "o%E2%80%AEld: in its name: U+202E" in run(1, script)
+commit()
+Path(f"o{M}ld").write_text("plain\nmore\n")
+git("add", "-A")
+assert "clean: 1 file" in run(0, script)
+git("reset", "-q", "--hard")
+git("mv", f"o{M}ld", f"p{M}ld")
+assert "p%E2%80%AEld: in its name: U+202E" in run(1, script)
+git("reset", "-q", "--hard")
+
+# Git's own trees can be damaged: the same path twice, or one path that is a file and a folder.
+plain = run(0, "sh", "-c", "printf fine | git hash-object -w --stdin").strip()
+marked = run(0, "sh", "-c", f"printf 'a{M}' | git hash-object -w --stdin").strip()
+below = run(0, "sh", "-c", f"printf '100644 blob {plain}\\tx\\n' | git mktree").strip()
+empty = run(0, "sh", "-c", "git mktree </dev/null").strip()
+for entries in ([(b"100644 twice", marked), (b"100644 twice", plain)], [(b"100644 both", marked), (b"40000 both", below)]):
+    raw = b"".join(kind + b"\0" + bytes.fromhex(blob) for kind, blob in entries)
+    (root / "tree").write_bytes(raw)
+    tree = git("hash-object", "-t", "tree", "-w", "--literally", str(root / "tree"))
+    run(2, script, empty, tree)
 
 # A submodule turned into a file has no old blob to compare.
 git("update-index", "--add", "--cacheinfo", "160000," + start + ",former")
