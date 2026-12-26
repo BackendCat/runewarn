@@ -50,8 +50,8 @@ A byte order mark is never expected in a name.
   still need review.
 - U+200C or U+200D beside a letter that joins its neighbors, as in Arabic,
   or beside any character of a script that has a virama, as Devanagari.
-  Vowel signs between the letter and the mark are passed over. A foreign
-  word can stand on the other side. Two in a row can pass, a third can't.
+  Only the backward search skips transparent signs. Of three joiners between
+  joining letters, the middle one needs review.
 
 The exact [neighbor search](../specs/Neighbors.antt) and
 [context tests](../specs/Context.antt) use [generated tables](../tools/tables.py).
