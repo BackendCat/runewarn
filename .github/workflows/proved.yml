@@ -48,5 +48,27 @@ jobs:
       - name: Check the proofs and build the programs
         run: bazel build --jobs=4 --local_resources=memory=12288 //...
 
+      - name: Build the release archive and check the tag against its pin
+        run: |
+          tools/release.sh "$VERSION" bazel-bin/cli/cli
+          if [[ $GITHUB_REF_TYPE == tag ]]; then
+            cmp scripts/release.sha256 .scratch/release/*.tar.gz.sha256
+          fi
+          cp RELEASE.md .scratch/release/
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: .scratch/release/
+          if-no-files-found: error
+          include-hidden-files: true
+
       - name: Test the library
         run: bazel test --jobs=4 --local_resources=memory=12288 //:runewarn_test
+
+      - name: Exercise the archive, reports, Git, pre-commit and the Action
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes ripgrep
+          python -m pip install pre-commit 'jsonschema[format]'
+          tests/run.sh "$VERSION"

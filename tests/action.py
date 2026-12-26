@@ -1,5 +1,6 @@
 """Tests of scripts/action.sh, scripts/get.sh and .pre-commit-hooks.yaml without GitHub: a small server and a repository on this computer
-answer in its place. Pass the program and a folder that does not exist yet. The hook is tried if pre-commit is installed."""
+answer in its place. Pass the program, a new folder and optionally a release archive of that program.
+The hook is tried if pre-commit is installed."""
 
 import base64
 import hashlib
@@ -18,13 +19,18 @@ import threading
 root = Path(sys.argv[2]).resolve()
 root.mkdir()
 here = root / "runewarn"
-shutil.copytree(Path(__file__).resolve().parents[1], here, ignore=shutil.ignore_patterns(".cache", ".git", ".scratch", "bazel-*"))
-name = "runewarn-0.1.0-linux-x86_64"
-original = Path(sys.argv[1]).read_bytes()
-buffer = io.BytesIO()
-with tarfile.open(fileobj=buffer, mode="w:gz") as tar:
-    tar.add(sys.argv[1], f"{name}/runewarn")
-archive = buffer.getvalue()
+shutil.copytree(Path(__file__).resolve().parents[1], here, ignore=shutil.ignore_patterns(".cache", ".git", ".scratch", "bazel-*", "LEAD-NOTE.md"))
+exe = Path(sys.argv[1]).resolve()
+version = subprocess.check_output([exe, "--version"], text=True).strip().split()[1]
+name = f"runewarn-{version}-linux-x86_64"
+original = exe.read_bytes()
+if len(sys.argv) == 4:
+    archive = Path(sys.argv[3]).read_bytes()
+else:
+    buffer = io.BytesIO()
+    with tarfile.open(fileobj=buffer, mode="w:gz") as tar:
+        tar.add(exe, f"{name}/runewarn")
+    archive = buffer.getvalue()
 good = hashlib.sha256(archive).hexdigest() + f"  {name}.tar.gz\n"
 seen = []
 served = {"archive": archive, "fork": None}
@@ -33,7 +39,7 @@ served = {"archive": archive, "fork": None}
 class Server(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         seen.append((self.path, self.headers.get("Authorization")))
-        if self.path == f"/releases/v0.1.0/{name}.tar.gz":
+        if self.path == f"/releases/v{version}/{name}.tar.gz":
             body = served["archive"]
         elif self.path.startswith("/api/repos/owner/project/compare/") and served["fork"]:
             body = json.dumps({"merge_base_commit": {"sha": served["fork"]}, "commits": []}).encode()
@@ -114,8 +120,8 @@ def action(status, event="pull_request_target", a=None, b=None, **more):
 
 sums = here / "scripts/release.sha256"
 # Before a release, and with an archive that is not the one that the version names.
-if "not-released-yet" in sums.read_text():
-    assert "belongs to no release" in action(2)
+sums.write_text("0" * 64 + "  not-released-yet\n")
+assert "belongs to no release" in action(2)
 sums.write_text(good)
 served["archive"] = archive[:-1] + b"x"
 out = action(2)
