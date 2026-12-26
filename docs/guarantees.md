@@ -45,7 +45,7 @@ skipped entries. See [report statuses](usage.md#what-passed).
 
 | Promise | Held by | Where |
 |---|---|---|
-| A damaged file without NUL can still raise a review. Its valid stretches share the mark limit. | tests | `mixed` and `many` in [cli.py](../tests/cli.py) |
+| Valid stretches share the scan limit before carriage returns are added. | tests | `mixed` and `many` in [cli.py](../tests/cli.py) |
 | From a subfolder, `diff.relative` does not hide staged or committed changes elsewhere. Explicit Git path patterns still select files. | tests | [git.py](../tests/git.py) |
 | With `GIT_LITERAL_PATHSPECS=1`, a configured exclusion still leaves other files in the check. | tests | [git.py](../tests/git.py) |
 | An edit next to an old marked line can pass. Staged content wins over unstaged changes. A new file replacing a submodule is read. | tests | [git.py](../tests/git.py) |

@@ -75,9 +75,9 @@ The notice has no effect on status. Valid UTF-8 is still scanned even
 with a NUL. Check the log for skipped files, including new binaries.
 
 `--strict` implies `--all` and returns 1 for any mark, skip or empty list.
-A file over 128 MiB or over 262144 marks, over 128 MiB of path for all its
-marks together, a failed read or a failed report
-write takes precedence and returns 2. Discard partial output after an
+Exit 2 takes priority for files over 128 MiB, more than 262144 scan hits across
+valid stretches before adding carriage returns, excessive path output or failed reads
+or writes. Discard partial output after an
 error. Signals, timeouts and missing tools can also stop a run. Treat
 any other exit code as a failed check.
 
