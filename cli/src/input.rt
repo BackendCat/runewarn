@@ -1,0 +1,48 @@
+use std::fs::{File, OpenOptions};
+use std::io::{Read, ErrorKind};
+use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
+use std::path::PathBuf;
+
+const NOFOLLOW: i32 = 0o400000;
+const NONBLOCK: i32 = 0o4000;
+const MAX_BYTES: usize = 128 * 1024 * 1024;
+
+type Stamp = (u64, i64, i64, i64, i64);
+
+fn stamp(file: &File) -> Result<Stamp, &'static str> {
+    let info = file.metadata().map_err(|_| "cannot stat file")?;
+    if !info.is_file() { return Err("not a regular file"); }
+    Ok((info.len(), info.mtime(), info.mtime_nsec(), info.ctime(), info.ctime_nsec()))
+}
+
+pub struct Input {
+    pub bytes: Vec<u8>,
+    pub declared: usize,
+    pub last: usize,
+}
+
+pub fn read(path: &PathBuf) -> Result<Input, &'static str> {
+    let mut file = OpenOptions::new().read(true).custom_flags(NOFOLLOW | NONBLOCK)
+        .open(path).map_err(|_| "cannot open regular file")?;
+    let start = stamp(&file)?;
+    let declared = start.0 as usize;
+    if declared > MAX_BYTES { return Err("over 128 MiB"); }
+
+    let mut bytes = Vec::with_capacity(declared);
+    let mut chunk = [0u8; 65536];
+    loop {
+        let last = match file.read(&mut chunk) {
+            Ok(n) => n,
+            Err(e) if e.kind() == ErrorKind::Interrupted => continue,
+            Err(_) => return Err("read failed"),
+        };
+        if last == 0 {
+            if bytes.len() != declared { return Err("short read"); }
+            if stamp(&file)? != start { return Err("changed during read"); }
+            return Ok(Input { bytes, declared, last });
+        }
+        if !hidden::feed(&mut bytes, &chunk[..last], declared) {
+            return Err("longer than declared");
+        }
+    }
+}

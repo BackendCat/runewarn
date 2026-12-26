@@ -1,0 +1,67 @@
+use crate::unicode::NAMES;
+use std::collections::HashMap;
+
+type Row = (usize, u8, Vec<u8>);
+
+pub struct Tables {
+    names: HashMap<u32, &'static str>,
+    rows: HashMap<u64, Vec<Row>>,
+    properties: Vec<u8>,
+}
+
+fn key(code: u32, left: u32) -> u64 {
+    ((code as u64) << 32) | left as u64
+}
+
+fn number(bytes: &[u8], i: usize) -> u32 {
+    u32::from_le_bytes([bytes[i], bytes[i + 1], bytes[i + 2], bytes[i + 3]])
+}
+
+impl Tables {
+    pub fn load() -> Self {
+        let mut names = HashMap::new();
+        for line in NAMES.lines() {
+            let (code, name) = line.split_once(' ').unwrap();
+            names.insert(code.parse::<u32>().unwrap(), name);
+        }
+
+        let mut properties = Vec::with_capacity(3 * 0x110000);
+        for run in crate::unicode::runs().chunks_exact(5) {
+            properties.resize(properties.len() + number(run, 0) as usize, run[4]);
+        }
+        assert!(properties.len() == 3 * 0x110000);
+
+        let mut rows: HashMap<u64, Vec<Row>> = HashMap::new();
+        let packed = crate::unicode::rows();
+        let mut at = 0;
+        while at < packed.len() {
+            let anchor = key(number(&packed, at), number(&packed, at + 4));
+            let back = packed[at + 8] as usize;
+            let form = packed[at + 9];
+            let end = at + 11 + packed[at + 10] as usize;
+            rows.entry(anchor).or_default().push((back, form, packed[at + 11..end].to_vec()));
+            at = end;
+        }
+        Self { names, rows, properties }
+    }
+
+    pub fn name(&self, code: u32) -> &'static str {
+        match self.names.get(&code) {
+            Some(name) => *name,
+            None if hidden::ignorable(code) => "RESERVED DEFAULT IGNORABLE",
+            None => "NONCHARACTER",
+        }
+    }
+
+    pub fn expected(&self, text: &str, at: usize, end: usize, code: u32) -> bool {
+        let before = &text[..at];
+        let left = before.chars().next_back().map(|c| c as u32).unwrap_or(0);
+        let rows: &[Row] = match self.rows.get(&key(code, left)) {
+            Some(group) => group.as_slice(),
+            None => &[],
+        };
+        let (kinds, rest) = self.properties.split_at(0x110000);
+        let (scripts, joins) = rest.split_at(0x110000);
+        hidden::classify(text.as_bytes(), rows, code, before, &text[end..], kinds, scripts, joins)
+    }
+}

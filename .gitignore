@@ -3,3 +3,5 @@ bazel-*
 MODULE.bazel.lock
 __pycache__/
 /target/
+/cli/src/unicode.rt
+/.scratch/
