@@ -150,3 +150,5 @@ The way from Git to the scan and from there to the report is tested, not proved.
 ## License
 
 [MIT](LICENSE). [Third-party notices](THIRD-PARTY.md) for Unicode and Rattle.
+
+AI agents (Claude and Codex) wrote the code, the proofs and the texts. [docs/guarantees.md](docs/guarantees.md) says what is proved, what is tested and what is trusted.
