@@ -18,7 +18,7 @@ samples = "https://raw.githubusercontent.com/nickboucher/trojan-source/e3dc153fc
 def external(name, url, digest):
     path = work / name
     if not path.exists():
-        data = subprocess.check_output(["curl", "-qfsSL", "--max-time", "45", url])
+        data = subprocess.check_output(["curl", "-qfsSL", "--retry", "5", "--retry-delay", "5", "--max-time", "45", url])
         assert hashlib.sha256(data).hexdigest() == digest
         path.write_bytes(data)
     assert hashlib.sha256(path.read_bytes()).hexdigest() == digest
