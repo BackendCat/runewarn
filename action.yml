@@ -1,5 +1,5 @@
 name: runewarn
-description: Finds characters that a pull request adds to your files, that no editor shows and that can hide code.
+description: Reports hard-to-see Unicode characters on lines added by a pull request.
 author: BackendCat
 branding:
   icon: eye-off

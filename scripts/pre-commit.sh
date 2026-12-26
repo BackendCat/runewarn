@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # For https://pre-commit.com, which gives the names of files. If something is staged, or two commits are named, only the added
-# lines count. With --all-files nothing is staged, and then the files count as a whole.
+# lines count. With neither, check whole files on disk.
 set -euo pipefail
 here=$(dirname "$(readlink -f "$0")")
 RUNEWARN=$("$here/get.sh" "$here/../.cache/program")

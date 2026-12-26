@@ -1,6 +1,6 @@
 - id: runewarn
   name: runewarn
-  description: Finds characters in added lines that no editor shows and that can hide code.
+  description: Reports hard-to-see Unicode characters on added lines.
   entry: scripts/pre-commit.sh
   language: script
   types: [file]
