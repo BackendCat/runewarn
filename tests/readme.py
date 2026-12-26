@@ -17,7 +17,7 @@ version = subprocess.check_output([exe, "--version"], text=True).strip().split()
 name = f"runewarn-{version}-linux-x86_64"
 assert f"uses: BackendCat/runewarn@v{version}" in text
 assert f"rev: v{version}" in text
-assert "on: pull_request_target" in text and "actions/checkout" not in text
+assert "on: pull_request\n" in text and "actions/checkout" not in text
 
 env = dict(HOME=str(root), PATH=f"{root}:{os.environ['PATH']}")
 # The pin is committed after the first build. The tag job checks it separately.

@@ -72,11 +72,11 @@ On the first day, `runewarn .` shows what is in the whole tree already.
 
 ## GitHub Actions
 
-Put this on the default branch, in a workflow of its own:
+Put this into `.github/workflows/runewarn.yml` on the default branch:
 
 ```yaml
 name: runewarn
-on: pull_request_target
+on: pull_request
 permissions:
   contents: read
 jobs:
@@ -87,7 +87,10 @@ jobs:
       - uses: BackendCat/runewarn@v0.1.0
 ```
 
-With `pull_request_target` a pull request can't change the workflow that checks it.
+A pull request can also change this workflow, and then its own version runs. So look at changes under `.github`.
+`on: pull_request_target` always takes the version of your branch. In a public repository GitHub has started it since 2 December 2026
+only if you [allow it](https://docs.github.com/en/actions/how-tos/administer/control-workflow-execution).
+
 The Action takes the changed files from Git as data. It doesn't check them out and runs nothing of them, so add no step that does.
 
 ## pre-commit
