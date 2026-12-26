@@ -6,11 +6,11 @@ A release may have only the proved archive.
 
 | System | File |
 | --- | --- |
-| Linux x86-64 with AVX2 (proved) | `runewarn-0.2.1-linux-x86_64.tar.gz` |
+| x86-64-v3 Linux (proved) | `runewarn-0.2.1-linux-x86_64.tar.gz` |
 | Apple silicon | `runewarn-0.2.1-macos-arm64-unproved.tar.gz` |
 | Intel Mac | `runewarn-0.2.1-macos-x86_64-unproved.tar.gz` |
 | Linux ARM64 | `runewarn-0.2.1-linux-arm64-unproved.tar.gz` |
-| Linux x86-64 without AVX2 | `runewarn-0.2.1-linux-x86_64-old-unproved.tar.gz` |
+| Older x86-64 Linux | `runewarn-0.2.1-linux-x86_64-old-unproved.tar.gz` |
 
 ## Download and check
 

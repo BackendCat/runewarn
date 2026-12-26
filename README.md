@@ -41,7 +41,7 @@ There is no per-character approval. In a JavaScript string, write an intentional
 
 ## Install
 
-The proved build, hook and Action need x86-64 Linux with AVX2.
+The proved build, hook and Action need x86-64-v3 Linux.
 [Mac, ARM Linux and older PCs](docs/portable.md) have optional `-unproved` downloads.
 Unproved means this build lacks Rattle's compiler proof.
 Sign in to GitHub CLI. Set `file` as in [Download and check](docs/portable.md#download-and-check) and run
