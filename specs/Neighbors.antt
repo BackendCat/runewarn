@@ -7,28 +7,24 @@ from std.Logic use ◌⊎◌
 abbrev pub property : List ℕ → ℕ → ℕ
 property table c = cond (ltb c (length table)) (get_or table c 0) 0
 
--- 0 stops at the adjacent scalar. 1 skips nonzero-class marks, 2
--- skips both classes, 3 skips marks transparent for cursive joining,
--- 4 skips whatever has no entry in the table.
-abbrev pub skip : ℕ → ℕ → ℕ → Bool
-skip mode kind join =
-    (eqb mode 1 && eqb kind 78)
-    || ((eqb mode 2 || (eqb mode 3 && eqb join 84)) && (eqb kind 77 || eqb kind 78))
-    || (eqb mode 4 && eqb kind 0)
+-- 0 stops at the adjacent scalar. 1 skips marks that are transparent for joining (T),
+-- 2 skips whatever has no entry in the table.
+abbrev pub skip : ℕ → ℕ → Bool
+skip mode class = (eqb mode 1 && eqb class 84) || (eqb mode 2 && eqb class 0)
 
 abbrev pub End : Bool → List ℕ → ℕ → List ℕ → Type 0
 End true = IsLast
 End false = IsFirst
 
-abbrev pub Pass : Bool → ℕ → List ℕ → List ℕ → List ℕ → List ℕ → List ℕ → Type 0
-Pass _ _ _ _ [] bytes rest = bytes ≡ rest
-Pass rev mode kinds joins (c ∷ more) bytes rest =
+abbrev pub Pass : Bool → ℕ → List ℕ → List ℕ → List ℕ → List ℕ → Type 0
+Pass _ _ _ [] bytes rest = bytes ≡ rest
+Pass rev mode table (c ∷ more) bytes rest =
     (tail : List ℕ) × End rev bytes c tail
-    × (skip mode (property kinds c) (property joins c) ≡ true)
-    × Pass rev mode kinds joins more tail rest
+    × (skip mode (property table c) ≡ true)
+    × Pass rev mode table more tail rest
 
-abbrev pub Found : Bool → ℕ → List ℕ → List ℕ → List ℕ → ℕ → List ℕ → Type 0
-Found rev mode kinds joins bytes c rest =
-    (skipped : List ℕ) × (at : List ℕ) × Pass rev mode kinds joins skipped bytes at
+abbrev pub Found : Bool → ℕ → List ℕ → List ℕ → ℕ → List ℕ → Type 0
+Found rev mode table bytes c rest =
+    (skipped : List ℕ) × (at : List ℕ) × Pass rev mode table skipped bytes at
     × (((at ≡ []) × (c ≡ 0) × (rest ≡ []))
-       ⊎ (End rev at c rest × (skip mode (property kinds c) (property joins c) ≡ false)))
+       ⊎ (End rev at c rest × (skip mode (property table c) ≡ false)))

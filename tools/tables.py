@@ -56,8 +56,9 @@ def make_tables(files, out):
     spaces = {c for group, key in ranges(files["PropList"])
               if key == "White_Space" for c in group if c >= 128}
     names = {}
-    marks = bytearray(0x110000)
-    bidi = bytearray(len(marks))
+    transparent = set()
+    viramas = set()
+    bidi = bytearray(0x110000)
     bidi[10] = 10
     for code, name, category, combining, direction, *_ in rows(files["UnicodeData"]):
         c = int(code, 16)
@@ -66,31 +67,29 @@ def make_tables(files, out):
         # U+200F and U+061C have such a direction themselves, and must not vouch for each other.
         if direction in ("R", "AL", "AN") and c not in raw:
             bidi[c] = ord("R")
-        if category.startswith("L"):
-            marks[c] = ord("L")
         if category == "Mn" and c not in raw:
-            marks[c] = ord("M" if combining == "0" else "N")
+            transparent.add(c)
         if combining == "9":
-            marks[c] = ord("V")
+            viramas.add(c)
     for code, name, kind in rows(files["NameAliases"]):
         c = int(code, 16)
         if 128 <= c < 160 and kind in ("control", "figment"):
             names[c] = name
-    for group, key in ranges(files["IndicSyllabicCategory"]):
-        if key == "Vowel_Dependent":
-            for c in group:
-                marks[c] = ord("D")
 
-    scripts = bytearray(len(marks))
-    values = {"Common": 0, "Inherited": 0, "Unknown": 0}
+    scripts = {}
     for group, name in ranges(files["Scripts"]):
-        value = values.setdefault(name, len(values))
-        scripts[group.start:group.stop] = bytes([value]) * len(group)
-    joining = bytearray(len(marks))
+        scripts.setdefault(name, set()).update(group)
+    joins = bytearray(len(bidi))
+    for name, letters in scripts.items():
+        if name not in ("Common", "Inherited") and letters & viramas:
+            for c in letters - raw:
+                joins[c] = ord("I")
     for group, key in ranges(files["DerivedJoiningType"]):
-        joining[group.start:group.stop] = key.encode() * len(group)
+        for c in group:
+            if key in "LDR" or (key == "T" and c in transparent and not joins[c]):
+                joins[c] = ord(key)
     runs = bytearray()
-    for value, group in itertools.groupby(marks + scripts + joining + bidi):
+    for value, group in itertools.groupby(joins + bidi):
         runs.extend(struct.pack("<IB", sum(1 for _ in group), value))
     for name in names.values():
         if not name.isascii() or not name.isprintable() or any(ch in name for ch in ('"', chr(92), '%')):

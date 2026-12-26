@@ -56,14 +56,16 @@ raw = prop("DerivedCoreProperties", "Default_Ignorable_Code_Point")
 vs = prop("PropList", "Variation_Selector")
 bidi = prop("PropList", "Bidi_Control")
 assert len(raw) == 4174 and len(vs) == 260 and len(bidi) == 12 and vs | bidi <= raw
+# These end a line for some compilers.
+raw_or_break = raw | {0x85, 0x2028, 0x2029}
 wide = (raw | prop("PropList", "Noncharacter_Code_Point") | {0x2800}
         | set(range(128, 160)) | {c for c in prop("PropList", "White_Space") if c >= 128})
 flags = bytearray(0x110000)
 for c in wide:
-    flags[c] = 1 if c in raw else 2
+    flags[c] = 1 if c in raw_or_break else 2
 (work / "flags").write_bytes(flags)
 go_tests()
-print("scalars in the default set, wide", len(raw), len(wide), flush=True)
+print("scalars in the default set, wide", len(raw_or_break), len(wide), flush=True)
 names = {}
 for row in (home / "UnicodeData.txt").read_text().splitlines():
     n, name, *_ = row.split(";")
@@ -145,12 +147,17 @@ check(["X" + chr(c) + "X" for c in sorted(wide)], "review", "isolated")
 check(["\ufeffa", "\u06cc\u200c\u0631", "\u0628\u064e\u200c\u0627", "\u0648\u200c\u0645", "\u0647\u200c", "\u0647\u200d.",
        "\u0915\u094d\u200d\u0937", "\u0915\u094d\u200c\u0937", "\u0d23\u0d4d\u200d\"",
        "\u1828\u180e\u1820", "\u1780\u200b\u1781", "\u0e01\u200b\u0e02", "\u0e81\u200b\u0e82", "\u1000\u103a\u200b\u1001",
+       "\u0e01\u200b", "a\u200b\u1780", "\u1a23\u200b\u1a3e", "\u1828\u180e\u1824", "\u1820\u180e\u1833",
+       "Maps\u200c\u0ca8", "\u0d4d\u200c ", "\u0932\u0948\u0928\u094d\u200c.", "\u0905\u200d\u0945", "a\u200c\u0628", "\u061b\u200c\u0648",
        "\u05d0 f()\u200e", "\u200fx \u0627", "\u200e\u0661", "a\u200eb\u05d0"], "expected", "local")
 check(["a\ufeff", "\U0001f469\u200d", "\u200d\U0001f4bb", "\U0001f3f4\U000e0067",
-       "a\u200c\u0628", "\u0915\u094d\u200d\u093e",
-       "\u1820\u180e\u1820", "\u1780\u17b4\u1781", "\u1780\u200ba", "\u0e01\u200b",
+       "a\u200cb", "\u05d0\u200c\u05d1", "\u4e00\u200c<", "\u0628 \u200c \u0628",
+       "\u1820\u180ea", " \u180e\u1820", "\u1780\u17b4\u1781", "\u1780 \u200b \u1780", "\u0b15 \u200b\u0b0f",
        "\u05d0", "a\u200eb", "\u200f \u200f", "\u061c\u061c", "\u0627",
-       "\u0915\u094d\u200d_", "A\ufe0f\ufe0f"], "review", "invalid-context")
+       "A\ufe0f\ufe0f"], "review", "invalid-context")
+# A mark beside the letter is expected, one that only touches other marks is not.
+(work / "run").write_text("\u0628\u200c\u200c\u200c\u0628")
+compare(work / "run", ["expected", "review", "expected"])
 check(["a\u0430", "\ue000\U000f0000\U0010fffd", "plain\n"], "review", "outside")
 for stem, n, digest in [
     ("commenting-out", 6, "4ff5875f66efa553a599350ada4ab1d3513a7f18203afc44ba8c066862552356"),

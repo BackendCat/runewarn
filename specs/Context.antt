@@ -1,7 +1,7 @@
 from Rattle.runewarn.specs.Neighbors use Found, property
 from std.Logic use ◌⊎◌
 from RattleGenerated.Prelude use
-    Bool, List, [], ◌∷◌, cond, drop, eqb, false, leb, length, ltb, take, true, ℕ, ◌&&◌, ◌+◌, ◌-◌, ◌<◌, ◌||◌, ◌≡◌, ◌≤◌, ◌↔◌
+    Bool, List, [], ◌∷◌, cond, drop, eqb, false, leb, length, take, true, ℕ, ◌&&◌, ◌+◌, ◌-◌, ◌<◌, ◌||◌, ◌≡◌, ◌≤◌, ◌↔◌
 
 -- The position within a listed sequence belongs to that row, even when
 -- the same scalar occurs several times in the sequence.
@@ -10,33 +10,38 @@ Occurs bytes at row back =
     back ≤ at × back < length row × at - back + length row ≤ length bytes
     × (drop (at - back) (take (at - back + length row) bytes) ≡ row)
 
--- Thai, Lao, Myanmar and Khmer are written without spaces. U+200B marks where a line may break.
+-- Thai, Lao, Myanmar, Khmer, Tai Le, New Tai Lue, Tai Tham and Tai Viet are written without spaces.
+-- U+200B marks where a line may break, also at the edge of a run of such letters.
 abbrev pub unspaced : ℕ → Bool
 unspaced c =
     (leb 0xe00 c && leb c 0xeff) || (leb 0x1000 c && leb c 0x109f) || (leb 0x1780 c && leb c 0x17ff)
+    || (leb 0x1950 c && leb c 0x19ff) || (leb 0x1a20 c && leb c 0x1aaf)
+    || (leb 0xa9e0 c && leb c 0xa9ff) || (leb 0xaa60 c && leb c 0xaadf)
+
+-- U+180E separates a last vowel or a suffix from its word.
+abbrev pub mongolian : ℕ → Bool
+mongolian c = leb 0x1820 c && leb c 0x18aa
 
 -- U+061C, U+200E and U+200F order the text around them, and are of use only in a line with right-to-left letters.
 abbrev pub order_mark : ℕ → Bool
 order_mark c = eqb c 0x61c || eqb c 0x200e || eqb c 0x200f
 
--- Joining classes here use the short tags of DerivedJoiningType, as ASCII bytes.
-abbrev pub cursive : ℕ → Bool
-cursive joining = eqb joining 76 || eqb joining 68 || eqb joining 82
+-- The table has L, D and R from DerivedJoiningType, and I for all of a script with a virama, as ASCII
+-- bytes. In these scripts U+200C and U+200D choose the form of a letter beside them, also where
+-- a foreign word stands on the other side.
+abbrev pub joining : ℕ → Bool
+joining class = eqb class 76 || eqb class 68 || eqb class 82 || eqb class 73
 
-abbrev pub local : ℕ → ℕ → ℕ → ℕ → ℕ → Bool → Bool → Bool
-local c at left right joining rtl conjunct =
+abbrev pub joiner : List ℕ → ℕ → ℕ → Bool
+joiner joins base right = joining (property joins base) || joining (property joins right)
+
+abbrev pub local : ℕ → ℕ → ℕ → ℕ → Bool → Bool → Bool
+local c at left right joined rtl =
     (eqb c 0xfeff && eqb at 0)
-    || (eqb c 0x180e && leb 0x1828 left && leb left 0x1842 && (eqb right 0x1820 || eqb right 0x1821))
-    || (eqb c 0x200b && unspaced left && unspaced right)
+    || (eqb c 0x180e && mongolian left && mongolian right)
+    || (eqb c 0x200b && (unspaced left || unspaced right))
     || (order_mark c && rtl)
-    || ((eqb c 0x200c || eqb c 0x200d) && (cursive joining || conjunct))
-
--- 0 denotes no script-specific letter. A joining control after a virama
--- must have a letter of that script before the virama.
-abbrev pub conjunct : ℕ → ℕ → ℕ → ℕ → Bool → Bool
-conjunct c base virama following boundary =
-    ltb 0 base && eqb base virama
-    && (eqb base following || (eqb c 0x200d && boundary))
+    || ((eqb c 0x200c || eqb c 0x200d) && joined)
 
 abbrev pub Listed : List ℕ → ℕ → List ℕ → ℕ → ℕ → ℕ → Type 0
 Listed bytes at row back form shape =
@@ -60,38 +65,23 @@ shape joins prev next =
         (cond (joins_mongol joins next) 3 4)
         (cond (joins_mongol joins next) 2 1)
 
-abbrev pub boundary : ℕ → Bool
-boundary c =
-    eqb c 0 || eqb c 9 || eqb c 10 || eqb c 12 || eqb c 13
-    || (leb 32 c && leb c 47) || (leb 58 c && leb c 64)
-    || (leb 91 c && leb c 94) || eqb c 96 || (leb 123 c && leb c 126)
-
-abbrev pub tagged : List ℕ → List ℕ → ℕ → ℕ → ℕ
-tagged kinds scripts c tag = cond (eqb (property kinds c) tag) (property scripts c) 0
-
 -- The line of a mark is searched up to the next right-to-left letter or line feed. The table gives
 -- 82 to such a letter, 10 to a line feed and 0 to all others.
 abbrev pub line_mode : ℕ → ℕ
-line_mode c = cond (order_mark c) 4 0
+line_mode c = cond (order_mark c) 2 0
 
 abbrev pub rtl : List ℕ → ℕ → ℕ → Bool
 rtl bidi x y = eqb (property bidi x) 82 || eqb (property bidi y) 82
 
 -- Include the bytes that remain at each stop. These witnesses prevent
 -- joining across unrelated letters or across an intervening control.
-abbrev pub Decision : List ℕ → List Row → ℕ → List ℕ → List ℕ
-    → List ℕ → List ℕ → List ℕ → List ℕ → Bool → Type 0
-Decision bytes rows c before after kinds scripts joins bidi result =
-    (left : ℕ) × (l : List ℕ) × Found true 0 kinds joins before left l
-    × (prev : ℕ) × (p : List ℕ) × Found true 0 kinds joins l prev p
-    × (right : ℕ) × (r : List ℕ) × Found false 0 kinds joins after right r
-    × (joining : ℕ) × (j : List ℕ) × Found true 3 kinds joins before joining j
-    × (v : ℕ) × (h : List ℕ) × Found true 1 kinds joins before v h
-    × (base : ℕ) × (b : List ℕ) × Found true 2 kinds joins h base b
-    × (next : ℕ) × (n : List ℕ) × Found false (cond (eqb c 0x200c) 1 0) kinds joins after next n
-    × (back : ℕ) × (x : List ℕ) × Found true (line_mode c) bidi joins before back x
-    × (ahead : ℕ) × (y : List ℕ) × Found false (line_mode c) bidi joins after ahead y
+abbrev pub Decision : List ℕ → List Row → ℕ → List ℕ → List ℕ → List ℕ → List ℕ → Bool → Type 0
+Decision bytes rows c before after joins bidi result =
+    (left : ℕ) × (l : List ℕ) × Found true 0 joins before left l
+    × (prev : ℕ) × (p : List ℕ) × Found true 0 joins l prev p
+    × (right : ℕ) × (r : List ℕ) × Found false 0 joins after right r
+    × (base : ℕ) × (b : List ℕ) × Found true 1 joins before base b
+    × (back : ℕ) × (x : List ℕ) × Found true (line_mode c) bidi before back x
+    × (ahead : ℕ) × (y : List ℕ) × Found false (line_mode c) bidi after ahead y
     × ((result ≡ true) ↔ Expected bytes (length before) rows (shape joins prev right)
-        (local c (length before) left right (property joins joining) (rtl bidi back ahead)
-            (conjunct c (tagged kinds scripts base 76) (tagged kinds scripts v 86)
-                (tagged kinds scripts next 76) (boundary right))))
+        (local c (length before) left right (joiner joins base right) (rtl bidi back ahead)))

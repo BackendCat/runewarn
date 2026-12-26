@@ -25,11 +25,11 @@ impl Tables {
             names.insert(code.parse::<u32>().unwrap(), name);
         }
 
-        let mut properties = Vec::with_capacity(4 * 0x110000);
+        let mut properties = Vec::with_capacity(2 * 0x110000);
         for run in crate::unicode::runs().chunks_exact(5) {
             properties.resize(properties.len() + number(run, 0) as usize, run[4]);
         }
-        assert!(properties.len() == 4 * 0x110000);
+        assert!(properties.len() == 2 * 0x110000);
 
         let mut rows: HashMap<u64, Vec<Row>> = HashMap::new();
         let packed = crate::unicode::rows();
@@ -60,9 +60,7 @@ impl Tables {
             Some(group) => group.as_slice(),
             None => &[],
         };
-        let (kinds, rest) = self.properties.split_at(0x110000);
-        let (scripts, rest) = rest.split_at(0x110000);
-        let (joins, bidi) = rest.split_at(0x110000);
-        runewarn::classify(text.as_bytes(), rows, code, before, &text[end..], kinds, scripts, joins, bidi)
+        let (joins, bidi) = self.properties.split_at(0x110000);
+        runewarn::classify(text.as_bytes(), rows, code, before, &text[end..], joins, bidi)
     }
 }

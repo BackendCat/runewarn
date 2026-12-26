@@ -15,6 +15,12 @@ pub fn ignorable(c: u32) -> bool
         || (0xe0000 <= c && c <= 0xe0fff)
 }
 
+fn breaks(c: u32) -> bool
+    ensures { result ≡ specs.breaks c }
+{
+    c == 0x85 || (0x2028 <= c && c <= 0x2029)
+}
+
 fn extra(c: u32) -> bool
     ensures { result ≡ specs.extra c }
 {
@@ -26,7 +32,7 @@ fn extra(c: u32) -> bool
 pub fn marked(wide: bool, c: u32) -> bool
     ensures { result ≡ specs.marked wide c }
 {
-    ignorable(c) || (wide && extra(c))
+    ignorable(c) || breaks(c) || (wide && extra(c))
 }
 
 pub fn feed(pending: &mut Vec<u8>, chunk: &[u8], declared: usize) -> bool
@@ -121,6 +127,14 @@ fn unspaced(c: u32) -> bool
     ensures { result ≡ specs.unspaced c }
 {
     (0xe00 <= c && c <= 0xeff) || (0x1000 <= c && c <= 0x109f) || (0x1780 <= c && c <= 0x17ff)
+        || (0x1950 <= c && c <= 0x19ff) || (0x1a20 <= c && c <= 0x1aaf)
+        || (0xa9e0 <= c && c <= 0xa9ff) || (0xaa60 <= c && c <= 0xaadf)
+}
+
+fn mongolian(c: u32) -> bool
+    ensures { result ≡ specs.mongolian c }
+{
+    0x1820 <= c && c <= 0x18aa
 }
 
 fn order_mark(c: u32) -> bool
@@ -129,26 +143,26 @@ fn order_mark(c: u32) -> bool
     c == 0x61c || c == 0x200e || c == 0x200f
 }
 
-fn cursive(joining: u8) -> bool
-    ensures { result ≡ specs.cursive joining }
+fn joining(class: u8) -> bool
+    ensures { result ≡ specs.joining class }
 {
-    joining == b'L' || joining == b'D' || joining == b'R'
+    class == b'L' || class == b'D' || class == b'R' || class == b'I'
 }
 
-pub fn local(c: u32, at: usize, left: u32, right: u32, joining: u8, rtl: bool, conjunct: bool) -> bool
-    ensures { result ≡ specs.local c at left right joining rtl conjunct }
+fn joiner(joins: &[u8], base: u32, right: u32) -> bool
+    ensures { result ≡ specs.joiner joins.now base right }
+{
+    joining(property(joins, base)) || joining(property(joins, right))
+}
+
+pub fn local(c: u32, at: usize, left: u32, right: u32, joined: bool, rtl: bool) -> bool
+    ensures { result ≡ specs.local c at left right joined rtl }
 {
     (c == 0xfeff && at == 0)
-        || (c == 0x180e && 0x1828 <= left && left <= 0x1842 && (right == 0x1820 || right == 0x1821))
-        || (c == 0x200b && unspaced(left) && unspaced(right))
+        || (c == 0x180e && mongolian(left) && mongolian(right))
+        || (c == 0x200b && (unspaced(left) || unspaced(right)))
         || (order_mark(c) && rtl)
-        || ((c == 0x200c || c == 0x200d) && (cursive(joining) || conjunct))
-}
-
-pub fn conjunct(c: u32, base: u8, virama: u8, following: u8, boundary: bool) -> bool
-    ensures { result ≡ specs.conjunct c base virama following boundary }
-{
-    base != 0 && base == virama && (base == following || (c == 0x200d && boundary))
+        || ((c == 0x200c || c == 0x200d) && joined)
 }
 
 pub fn listed(bytes: &[u8], at: usize, row: &[u8], back: usize, form: u8, shape: u8) -> bool
@@ -157,11 +171,10 @@ pub fn listed(bytes: &[u8], at: usize, row: &[u8], back: usize, form: u8, shape:
     (form == 0 || form == shape) && occurs(bytes, at, row, back)
 }
 
-pub fn expected(bytes: &[u8], at: usize, rows: &[(usize, u8, Vec<u8>)], shape: u8, c: u32, left: u32, right: u32, joining: u8, rtl: bool, base: u8, virama: u8, following: u8, boundary: bool) -> bool
-    ensures { (result ≡ true) ↔ specs.Expected bytes.now at rows.now shape (specs.local c at left right joining rtl (specs.conjunct c base virama following boundary)) }
+pub fn expected(bytes: &[u8], at: usize, rows: &[(usize, u8, Vec<u8>)], shape: u8, c: u32, left: u32, right: u32, joined: bool, rtl: bool) -> bool
+    ensures { (result ≡ true) ↔ specs.Expected bytes.now at rows.now shape (specs.local c at left right joined rtl) }
 {
-    let indic = conjunct(c, base, virama, following, boundary);
-    let fallback = local(c, at, left, right, joining, rtl, indic);
+    let fallback = local(c, at, left, right, joined, rtl);
     for row in rows {
         if listed(bytes, at, row.2.as_slice(), row.0, row.1, shape) {
             return true;
@@ -177,16 +190,14 @@ pub fn property(table: &[u8], c: u32) -> u8
     if index < table.len() { table[index] } else { 0 }
 }
 
-fn skip(mode: u8, kind: u8, join: u8) -> bool
-    ensures { result ≡ specs.skip mode kind join }
+fn skip(mode: u8, class: u8) -> bool
+    ensures { result ≡ specs.skip mode class }
 {
-    (mode == 1 && kind == b'N')
-        || ((mode == 2 || (mode == 3 && join == b'T')) && (kind == b'M' || kind == b'N'))
-        || (mode == 4 && kind == 0)
+    (mode == 1 && class == b'T') || (mode == 2 && class == 0)
 }
 
-pub fn seek<'a>(text: &'a str, rev: bool, mode: u8, kinds: &[u8], joins: &[u8]) -> (u32, &'a str)
-    ensures { specs.Found rev mode kinds.now joins.now text.now result.0 result.1.now }
+pub fn seek<'a>(text: &'a str, rev: bool, mode: u8, table: &[u8]) -> (u32, &'a str)
+    ensures { specs.Found rev mode table.now text.now result.0 result.1.now }
 {
     let mut chars = text.chars();
     loop {
@@ -195,7 +206,7 @@ pub fn seek<'a>(text: &'a str, rev: bool, mode: u8, kinds: &[u8], joins: &[u8]) 
             None => return (0, chars.as_str()),
             Some(ch) => {
                 let c = ch as u32;
-                if !skip(mode, property(kinds, c), property(joins, c)) {
+                if !skip(mode, property(table, c)) {
                     return (c, chars.as_str());
                 }
             }
@@ -217,24 +228,10 @@ fn shape(joins: &[u8], prev: u32, next: u32) -> u8
     } else if joins_mongol(joins, next) { 2 } else { 1 }
 }
 
-fn boundary(c: u32) -> bool
-    ensures { result ≡ specs.boundary c }
-{
-    c == 0 || c == 9 || c == 10 || c == 12 || c == 13
-        || (32 <= c && c <= 47) || (58 <= c && c <= 64)
-        || (91 <= c && c <= 94) || c == 96 || (123 <= c && c <= 126)
-}
-
-fn tagged(kinds: &[u8], scripts: &[u8], c: u32, tag: u8) -> u8
-    ensures { result ≡ specs.tagged kinds.now scripts.now c tag }
-{
-    if property(kinds, c) == tag { property(scripts, c) } else { 0 }
-}
-
 fn line_mode(c: u32) -> u8
     ensures { result ≡ specs.line_mode c }
 {
-    if order_mark(c) { 4 } else { 0 }
+    if order_mark(c) { 2 } else { 0 }
 }
 
 fn rtl(bidi: &[u8], x: u32, y: u32) -> bool
@@ -243,30 +240,18 @@ fn rtl(bidi: &[u8], x: u32, y: u32) -> bool
     property(bidi, x) == b'R' || property(bidi, y) == b'R'
 }
 
-fn following_mode(c: u32) -> u8
-    ensures { result ≡ cond (eqb c 0x200c) 1 0 }
+pub fn classify(bytes: &[u8], rows: &[(usize, u8, Vec<u8>)], c: u32, before: &str, after: &str, joins: &[u8], bidi: &[u8]) -> bool
+    ensures { specs.Decision bytes.now rows.now c before.now after.now joins.now bidi.now result }
 {
-    if c == 0x200c { 1 } else { 0 }
-}
-
-pub fn classify(bytes: &[u8], rows: &[(usize, u8, Vec<u8>)], c: u32, before: &str, after: &str, kinds: &[u8], scripts: &[u8], joins: &[u8], bidi: &[u8]) -> bool
-    ensures { specs.Decision bytes.now rows.now c before.now after.now kinds.now scripts.now joins.now bidi.now result }
-{
-    let left = seek(before, true, 0, kinds, joins);
-    let prev = seek(left.1, true, 0, kinds, joins);
-    let right = seek(after, false, 0, kinds, joins);
-    let joining = seek(before, true, 3, kinds, joins);
-    let v = seek(before, true, 1, kinds, joins);
-    let base = seek(v.1, true, 2, kinds, joins);
-    let mode = following_mode(c);
-    let next = seek(after, false, mode, kinds, joins);
+    let left = seek(before, true, 0, joins);
+    let prev = seek(left.1, true, 0, joins);
+    let right = seek(after, false, 0, joins);
+    let base = seek(before, true, 1, joins);
     let line = line_mode(c);
-    let back = seek(before, true, line, bidi, joins);
-    let ahead = seek(after, false, line, bidi, joins);
+    let back = seek(before, true, line, bidi);
+    let ahead = seek(after, false, line, bidi);
     expected(bytes, before.len(), rows, shape(joins, prev.0, right.0), c,
-        left.0, right.0, property(joins, joining.0), rtl(bidi, back.0, ahead.0),
-        tagged(kinds, scripts, base.0, b'L'), tagged(kinds, scripts, v.0, b'V'),
-        tagged(kinds, scripts, next.0, b'L'), boundary(right.0))
+        left.0, right.0, joiner(joins, base.0, right.0), rtl(bidi, back.0, ahead.0))
 }
 
 // Keep the name with its evidence, including failed and repeated deliveries.

@@ -3,7 +3,7 @@ pub from Rattle.runewarn.specs.Delivery use bucket, tally, Finished, Partition, 
 pub mod Neighbors
 pub from Rattle.runewarn.specs.Neighbors use property, skip, Found
 pub mod Context
-pub from Rattle.runewarn.specs.Context use Occurs, Listed, Expected, unspaced, order_mark, cursive, local, conjunct, joins_mongol, shape, boundary, tagged, line_mode, rtl, Decision
+pub from Rattle.runewarn.specs.Context use Occurs, Listed, Expected, unspaced, order_mark, mongolian, joining, joiner, local, joins_mongol, shape, line_mode, rtl, Decision
 from RattleGenerated.Prelude use
     Bool, List, None, Option, Some, [], cond, eqb, false, leb, length, ltb, true, ℕ, ◌%◌, ◌/◌, ◌&&◌, ◌++◌,
     ◌+◌, ◌<◌, ◌||◌, ◌∷◌, ◌≡◌, ◌≤◌
@@ -21,6 +21,10 @@ ignorable c =
     || between c 0xfe00 0xfe0f || eqb c 0xfeff || eqb c 0xffa0 || between c 0xfff0 0xfff8
     || between c 0x1bca0 0x1bca3 || between c 0x1d173 0x1d17a || between c 0xe0000 0xe0fff
 
+-- These end a line for the compilers of some languages, and an editor or a browser may show nothing.
+abbrev pub breaks : ℕ → Bool
+breaks c = eqb c 0x85 || between c 0x2028 0x2029
+
 abbrev pub extra : ℕ → Bool
 extra c =
     between c 0x80 0xa0 || eqb c 0x1680 || between c 0x2000 0x200a || between c 0x2028 0x2029
@@ -28,7 +32,7 @@ extra c =
     || between c 0xfdd0 0xfdef || leb 0xfffe (c % 0x10000)
 
 unfoldable pub marked : Bool → ℕ → Bool
-marked wide c = ignorable c || (wide && extra c)
+marked wide c = ignorable c || breaks c || (wide && extra c)
 
 abbrev pub Span : Type 0
 Span = ℕ × ℕ × ℕ

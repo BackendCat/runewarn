@@ -31,8 +31,8 @@ expected = record {
 abbrev pub seek {𝓁} : seek-given {𝓁, _}
 seek = record {
     loop-item = λ now. (c : ℕ) (rest : List ℕ)
-        → Found now.rev now.mode now.kinds.now now.joins.now now.chars c rest
-        → Found now.rev now.mode now.kinds.now now.joins.now now.text.now c rest;
+        → Found now.rev now.mode now.table.now now.chars c rest
+        → Found now.rev now.mode now.table.now now.text.now c rest;
     loop-item-measure = λ now. length now.chars;
 }
 

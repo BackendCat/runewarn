@@ -31,16 +31,10 @@ classify-returns known =
     (known.seek-left.result.0, known.seek-left.result.1.now, known.seek-left.ensures.value,
      known.seek-prev.result.0, known.seek-prev.result.1.now, known.seek-prev.ensures.value,
      known.seek-right.result.0, known.seek-right.result.1.now, known.seek-right.ensures.value,
-     known.seek-joining.result.0, known.seek-joining.result.1.now, known.seek-joining.ensures.value,
-     known.seek-v.result.0, known.seek-v.result.1.now, known.seek-v.ensures.value,
      known.seek-base.result.0, known.seek-base.result.1.now, known.seek-base.ensures.value,
-     known.seek-next.result.0, known.seek-next.result.1.now,
-     rw (sym known.following_mode-mode.ensures.value) known.seek-next.ensures.value,
      known.seek-back.result.0, known.seek-back.result.1.now,
      rw (sym known.line_mode-line.ensures.value) known.seek-back.ensures.value,
      known.seek-ahead.result.0, known.seek-ahead.result.1.now,
      rw (sym known.line_mode-line.ensures.value) known.seek-ahead.ensures.value,
      rw (sym known.len.ensures.value, sym known.shape.ensures.value,
-         sym known.property.ensures.value, sym known.rtl.ensures.value, sym known.tagged.ensures.value,
-         sym known.tagged-2.ensures.value, sym known.tagged-3.ensures.value,
-         sym known.boundary.ensures.value) known.expected.ensures.value)
+         sym known.joiner.ensures.value, sym known.rtl.ensures.value) known.expected.ensures.value)
