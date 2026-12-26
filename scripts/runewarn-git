@@ -13,8 +13,17 @@ export LC_ALL=C GIT_NO_REPLACE_OBJECTS=1
 
 fail() { echo "runewarn-git: $1" >&2; exit 2; }
 
+# Git's usual binary test, independent of attributes and of the scanner's
+# UTF-8 check. With LC_ALL=C, read counts bytes. EOF is not a delimiter.
+early_nul() {
+    local prefix
+    IFS= read -r -d '' -n 8000 prefix && (( ${#prefix} < 8000 ))
+}
+
+github=false
 flags=()
 while [[ ${1:-} == --github || ${1:-} == --wide ]]; do
+    if [[ $1 == --github ]]; then github=true; fi
     flags+=("$1")
     shift
 done
@@ -67,6 +76,15 @@ while IFS= read -r -d '' meta; do
     [[ $path != */* ]] || mkdir -p -- "$tmp/files/${path%/*}" || fail 'a path that this system cannot hold'
     git cat-file blob "$new" >"$tmp/files/$path" || fail 'git has not all of the changed files'
     if [[ $status != R* && $previous != :160000 && $old == *[!0]* ]]; then
+        if "$github" && early_nul <"$tmp/files/$path"; then
+            git cat-file blob "$old" | {
+                if ! early_nul; then
+                    printf -v quoted '%q' "$path"
+                    printf '::notice::Git may now show %s as binary. Check the diff and the scan log.\n' "${quoted//%/%25}"
+                fi
+                cat >/dev/null  # finish reading even after the first NUL
+            } || fail 'git cannot read the previous version'
+        fi
         # The two versions are compared by their numbers, so that .gitattributes can't call one binary.
         git diff --text -U0 --inter-hunk-context=0 --no-color --no-ext-diff --no-textconv "$old" "$new" >|"$tmp/diff" ||
             fail 'git cannot compare two versions of a file'

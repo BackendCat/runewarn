@@ -196,6 +196,28 @@ for options in [("--github", "--wide"), ("--wide", "--github")]:
     out = run(1, script, *options, start, end)
     assert "::error file=a.py,line=2," in out and "line=1," not in out, out
 run(2, script, "--wider")
+# Git may stop showing a text diff after a change, even on a green job.
+repository("binary")
+odd = "old%0A\n::error::"
+Path(odd).write_text("old text")
+Path("image").write_bytes(b"\0\xff")
+Path("late").write_text("text")
+start = commit()
+Path(odd).write_bytes(b"\xff" * 8000 + b"\0")
+Path("image").write_bytes(b"x\0\xff")
+Path("new").write_bytes(b"\0\xff")
+Path("late").write_bytes(b"x" * 8000 + b"\0")
+git("add", "-A")
+assert "::notice" not in run(0, script, "--github")
+Path(odd).write_bytes(b"\xff" * 7999 + b"\0")
+git("add", "-A")
+assert "::notice" not in run(0, script)
+out = run(0, script, "--github")
+assert out.count("::notice::") == 1 and "old%250A" in out.splitlines()[0] and "\n::error" not in out, out
+end = commit()
+assert run(0, script, "--github", start, end) == out
+assert "::notice" not in run(0, script, "--github", end, start)
+
 env["RUNEWARN"] = "/no/such/program"
 Path("more").write_text("fine too")
 git("add", "-A")

@@ -6,6 +6,7 @@
   added lines. Select source paths to keep intentional spacing in translations.
 - Text and GitHub annotations give one example of each reason on a mixed
   line. JSON, SARIF, the default set and exit rules are unchanged.
+- On GitHub, get a notice when Git may start treating a file as binary.
 
 ## 0.1.0 - 2026-12-26
 

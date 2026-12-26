@@ -65,9 +65,14 @@ include expected marks and marks outside the added lines (`old`). The
 expected check takes precedence. `skipped` includes an empty list.
 
 Invalid UTF-8 with a NUL byte among the first 8000 bytes counts as
-`binary`, which is also how Git decides. Without one,
+`binary`. Without one,
 `encoding` means the program checked valid stretches separately. A mark
 there can still cause `review`. Convert to UTF-8 and rerun for full coverage.
+
+With `--github`, runewarn-git gives a notice if an existing file gains
+a NUL among its first 8000 bytes. Git may stop showing the text diff.
+The notice has no effect on status. Valid UTF-8 is still scanned even
+with a NUL. Check the log for skipped files, including new binaries.
 
 `--strict` implies `--all` and returns 1 for any mark, skip or empty list.
 A file over 128 MiB or over 262144 marks, a failed read or a failed report
