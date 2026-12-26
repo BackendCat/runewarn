@@ -121,8 +121,8 @@ runewarn-git -- ':!tests/unicode/'
 ```
 
 These check the index, the branch since the merge base, the last commit
-under `src/` and the index except for one folder. Deletions and exact
-renames add no lines. A new name is checked all the same. A renamed file with edits can count as entirely new.
+under `src/` and the index except one folder. Exact renames add no lines if Git sees both names.
+New names are checked. Selecting only the destination can mark the whole file as new.
 A link contributes its stored target text. Submodules get a message and
 are left out of file totals. Git can choose different added lines when
 text repeats. Old marks still count toward the per-file limit.
