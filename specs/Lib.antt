@@ -52,10 +52,14 @@ Verdict wide limit declared bytes answer =
     (declared ≡ length bytes → Finish wide limit 0 [] bytes answer)
     × ((hits : List Span) → answer ≡ Some hits → (declared ≡ length bytes) × IsUtf8 bytes)
 
+abbrev pub Cut : List ℕ → ℕ → List ℕ → Type 0
+Cut whole at pending = (prefix : List ℕ) × (length prefix ≡ at) × (whole ≡ prefix ++ pending)
+
 abbrev pub Walk : Bool → ℕ → List ℕ → ℕ → List Span → List ℕ → Type 0
 Walk wide limit whole at seen pending =
     (at + length pending ≡ length whole)
     × (length seen ≤ limit)
+    × Cut whole at pending
     × ((answer : Answer) → Finish wide limit at seen pending answer
         → Finish wide limit 0 [] whole answer)
 

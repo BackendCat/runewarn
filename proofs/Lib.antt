@@ -15,7 +15,7 @@ from RattleGenerated.Prelude use
     Bool, List, None, Some, [], cond, false, length, refl, true, ◌∷◌, ℕ, ◌++◌, ◌+◌, ◌≡◌, ◌≤◌
 from Rattle.core.specs.Text.Utf8 use IsFirst, encode
 from Rattle.core.specs.Lemmas.Text.Utf8 use took_first
-from Rattle.hidden.specs use Answer, Finish, Span, bounded, spans
+from Rattle.hidden.specs use Answer, Cut, Finish, Span, bounded, spans
 from Rattle.hidden.crate.needs use
     collect-loop-ch-preserved-goal, collect-returns-goal, collect-returns-then-len-limit-goal
 from native.List use lengths
@@ -51,23 +51,31 @@ full {wide} {limit} {at} {seen} c rest head hit capacity xs valid same =
 done : {wide : Bool} {limit at : ℕ} {seen : List Span}
     → length seen ≤ limit → Finish wide limit at seen [] (Some seen)
 done h [] _ _ = grind append-nil
-done h (c ∷ xs) _ same = absurd (grind only same)
+done h (c ∷ xs) _ same = absurd (grind)
 
 pub collect-returns-then-len-limit {𝓁} : collect-returns-then-len-limit-goal {𝓁}
 collect-returns-then-len-limit known =
-    known.loop-ch.invariant.2 None (full known.c.result known.borrow-next.new grind_qf grind_qf grind_qf)
+    known.loop-ch.invariant.3 None (full known.c.result known.borrow-next.new grind_qf grind_qf grind_qf)
+
+move-cut : {whole : List ℕ} {at : ℕ} {pending rest : List ℕ}
+    (c end : ℕ) → Cut whole at pending → IsFirst pending c rest
+    → end ≡ at + length (encode c) → Cut whole end rest
+move-cut c end (prefix, size, split) head step =
+    (prefix ++ encode c, grind lengths, grind append_assoc)
 
 pub collect-loop-ch-preserved {𝓁} : collect-loop-ch-preserved-goal {𝓁}
 collect-loop-ch-preserved known =
-    (grind lengths, grind lengths, λ answer finish.
-        known.loop-ch.invariant.2 answer
+    (grind lengths, grind lengths,
+     move-cut known.c.result known.end.result known.loop-ch.invariant.2 grind_qf grind_qf,
+     λ answer finish.
+        known.loop-ch.invariant.3 answer
             (advance known.c.result known.end.result known.if-marked.hits
                 grind_qf grind_qf (grind append-nil) answer finish))
 
 pub collect-returns {𝓁} : collect-returns-goal {𝓁}
 collect-returns known =
     let empty : known.loop-ch.ch-iterator ≡ [] = grind_qf in
-    known.loop-ch.invariant.2 (Some known.loop-ch.hits)
+    known.loop-ch.invariant.3 (Some known.loop-ch.hits)
         (rw empty (done known.loop-ch.invariant.1))
 
 pub occurs-returns {𝓁} : occurs-returns-goal {𝓁}

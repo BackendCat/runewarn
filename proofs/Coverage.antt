@@ -10,7 +10,7 @@ pub empty : (wide : Bool) (at : ℕ) (xs : List ℕ)
 empty _ _ [] _ = tt
 empty wide at (c ∷ rest) none =
     let hit : marked wide c ≡ false = grind in
-    (hit, empty wide (at + length (encode c)) rest (grind only (hit, none)))
+    (hit, empty wide (at + length (encode c)) rest (grind (hit, none)))
 
 pub clean : (wide : Bool) (limit declared : ℕ) (bytes : List ℕ)
     → Verdict wide limit declared bytes (Some [])
@@ -19,7 +19,7 @@ clean wide limit declared bytes verdict =
     let ok = verdict.1 [] refl in
     let (xs, valid, same) = ok.1 in
     let exact = verdict.0 ok.0 xs valid same in
-    (ok.0, (xs, valid, same, empty wide 0 xs (grind only exact)))
+    (ok.0, (xs, valid, same, empty wide 0 xs (grind exact)))
 
 pub unique : {wide : Bool} {limit declared : ℕ} {bytes : List ℕ}
     (a b : Answer) → Verdict wide limit declared bytes a → Verdict wide limit declared bytes b → a ≡ b
