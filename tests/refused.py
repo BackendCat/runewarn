@@ -80,7 +80,7 @@ SCRIPTS = [
     ("runewarn-git", "range=(--cached)", "range=(HEAD)"),
     ("runewarn-git", "git diff --text -U0", "git diff --text -U1"),
     ("runewarn-git", "--inter-hunk-context=0 ", ""),
-    ("runewarn-git", '"$old" "$new" >"$tmp/diff"', '"$new" "$old" >"$tmp/diff"'),
+    ("runewarn-git", '"$old" "$new" >|"$tmp/diff"', '"$new" "$old" >|"$tmp/diff"'),
     ("runewarn-git", "100644|100755|120000) ;;", "100644|100755) ;; 120000) continue ;;"),
     ("runewarn-git", "-M100%", "-M50%"),
     ("runewarn-git", "(( status <= 1 )) || exit 2", ""),
