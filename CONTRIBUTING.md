@@ -37,7 +37,7 @@ scripts/runewarn-git
 ```
 
 To try the README example before publication, stage the archive with
-`tools/release.sh 0.1.0 bazel-bin/cli/cli`, unpack it into a new directory
+`tools/release.sh 0.2.0 bazel-bin/cli/cli`, unpack it into a new directory
 and add the directory containing `runewarn` and `runewarn-git` to PATH.
 
 ## Checks
@@ -51,8 +51,8 @@ python3 -m pip install pre-commit PyYAML 'jsonschema[format]'
 python3 -I tools/tables.py .cache/ucd
 python3 -I tools/tables.py .cache/ucd .cache/unicode.rt
 cmp cli/src/unicode.rt .cache/unicode.rt
-tools/release.sh 0.1.0 bazel-bin/cli/cli
-tests/run.sh 0.1.0
+tools/release.sh 0.2.0 bazel-bin/cli/cli
+tests/run.sh 0.2.0
 ```
 
 The first table command downloads missing inputs and verifies their hashes.
@@ -100,7 +100,7 @@ the checksum is copied from it.
 2. Build, sign and draft. This takes as long as the proved build.
 
    ```sh
-   version=0.1.0
+   version=0.2.0
    gh workflow run release.yml --ref main
    ```
 

@@ -180,6 +180,22 @@ assert "more:1:1: " in run(1, "git", "commit", "-qm", "x")
 Path("more").write_text("fine")
 git("add", "-A")
 run(0, "git", "commit", "-qm", "x")
+
+# A project can restrict the wider set to its source files.
+repository("spaces")
+Path("price.txt").write_text("10\u00a0euros\n")
+Path("a.py").write_text("x\u00a0= 1\n")
+git("add", "-A")
+run(0, script)
+out = run(1, script, "--wide", "--", "*.py")
+assert "a.py:1:2: U+00A0" in out and "price.txt" not in out, out
+start = commit()
+Path("a.py").write_text("x\u00a0= 1\ny\u00a0= 2\n")
+end = commit()
+for options in [("--github", "--wide"), ("--wide", "--github")]:
+    out = run(1, script, *options, start, end)
+    assert "::error file=a.py,line=2," in out and "line=1," not in out, out
+run(2, script, "--wider")
 env["RUNEWARN"] = "/no/such/program"
 Path("more").write_text("fine too")
 git("add", "-A")

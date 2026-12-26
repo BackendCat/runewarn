@@ -45,6 +45,8 @@ struct Group {
     count: usize,
     low: u32,
     high: u32,
+    // One example per extra reason, bounded by the arms of advice.
+    extra: Vec<(u32, &'static str)>,
 }
 
 pub struct Report {
@@ -128,7 +130,7 @@ impl Report {
             Format::Json | Format::Sarif => self.machine(raw, kind, name, place),
             Format::Text | Format::Github => {
                 if let Some(p) = place {
-                    if self.all { return self.person(raw, kind, &p, &format!("U+{:04X} {}", p.code, name)); }
+                    if self.all { return self.person(raw, kind, &p, &format!("U+{:04X} {}", p.code, name), &[]); }
                     return self.group(name, &p);
                 }
                 if kind == Kind::Error || self.all || self.format == Format::Github { return self.whole(raw, kind, name); }
@@ -144,14 +146,17 @@ impl Report {
         writeln!(self.sink, "{}{}: {}", command, escaped(raw).replace('%', if command.is_empty() { "%" } else { "%25" }), message)
     }
 
-    fn person(&mut self, raw: &[u8], kind: Kind, p: &Place, what: &str) -> io::Result<()> {
+    fn person(&mut self, raw: &[u8], kind: Kind, p: &Place, what: &str, extra: &[(u32, &str)]) -> io::Result<()> {
         let why = match kind {
             Kind::Expected => "where it belongs",
             Kind::Old => "was there before",
             _ => advice(p.code),
         };
         let place = if p.line == 0 { String::from(" in its name") } else { format!("{}:{}", p.line, p.column) };
-        let message = format!("{}:{}: {}: {}", shown(raw), place, what, why);
+        let mut message = format!("{}:{}: {}: {}", shown(raw), place, what, why);
+        for &(code, name) in extra {
+            message.push_str(&format!(". Also U+{:04X} {}: {}", code, name, advice(code)));
+        }
         if self.format == Format::Text { return writeln!(self.sink, "{}", message); }
         if kind != Kind::Review {
             return writeln!(self.sink, "{}:{}: {}: {}", escaped(raw), place, what, why);
@@ -170,10 +175,13 @@ impl Report {
                 last.count += 1;
                 last.low = last.low.min(p.code);
                 last.high = last.high.max(p.code);
+                if advice(last.code) != advice(p.code) && !last.extra.iter().any(|other| advice(other.0) == advice(p.code)) {
+                    last.extra.push((p.code, name));
+                }
                 return Ok(());
             }
         }
-        self.groups.push(Group { line: p.line, column: p.column, code: p.code, name, count: 1, low: p.code, high: p.code });
+        self.groups.push(Group { line: p.line, column: p.column, code: p.code, name, count: 1, low: p.code, high: p.code, extra: Vec::new() });
         if self.groups.len() > LINES_PER_FILE + 1 {
             // Only the last line can still grow, so the one before it can go.
             self.groups.remove(LINES_PER_FILE);
@@ -194,7 +202,7 @@ impl Report {
             } else {
                 format!("{} invisible characters from U+{:04X} to U+{:04X}, first U+{:04X} {}", g.count, g.low, g.high, g.code, g.name)
             };
-            self.person(raw, Kind::Review, &Place { line: g.line, column: g.column, byte: 0, end: 0, code: g.code }, &what)?;
+            self.person(raw, Kind::Review, &Place { line: g.line, column: g.column, byte: 0, end: 0, code: g.code }, &what, &g.extra)?;
         }
         if more > 0 {
             self.shortened = true;

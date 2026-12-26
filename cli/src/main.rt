@@ -14,7 +14,7 @@ use std::io::{self, Read, Write};
 use std::path::PathBuf;
 use std::process::exit;
 
-const VERSION: &str = "0.1.0";
+const VERSION: &str = "0.2.0";
 const LIMIT: usize = 262144;
 // Git calls a file binary if there is a NUL byte before this. With a later one it still shows the text, so it has to be read.
 const HEAD: usize = 8000;

@@ -78,7 +78,9 @@ any other exit code as a failed check.
 ## Reports
 
 Text groups marks on the same line, shows at most five such lines per file
-and counts the rest. `--all` prints every position and identifies skips.
+and counts the rest. Text and GitHub annotations give the first mark
+and one example for each other reason on that line. The column is that
+of the first mark. `--all` prints every position and identifies skips.
 Choose at most one other format.
 
 - `--json` writes one object. `runewarn` is the version, `set` is `default`
@@ -120,13 +122,20 @@ A link contributes its stored target text. Submodules get a message and
 are left out of file totals. Git can choose different added lines when
 text repeats. Old marks still count toward the per-file limit.
 
+Before the range, `--wide` selects the scanner's wider set. For example,
+`runewarn-git --wide main...HEAD -- '*.py' '*.swift'` also checks for
+nonbreaking spaces on the branch. Use this alongside the normal check
+if other files matter too. It also flags deliberate spaces in strings.
+Combine with `--github` in either order. The packaged hook and Action
+keep the default set.
+
 Use `git config --local --add runewarn.exclude tests/unicode/` for a local
 exception. To remove all such exceptions use
 `git config --local --unset-all runewarn.exclude`. The Action takes Git
 path patterns from the trusted workflow, one per line under `with:`.
 
 ```yaml
-- uses: BackendCat/runewarn@v0.1.0
+- uses: BackendCat/runewarn@v0.2.0
   with:
     exclude: |
       tests/unicode/

@@ -45,9 +45,9 @@ In Bash. The checksum comes from the tag, not from the release.
 ```sh
 (
   set -e
-  name=runewarn-0.1.0-linux-x86_64
-  curl -fsSLO "https://github.com/BackendCat/runewarn/releases/download/v0.1.0/$name.tar.gz"
-  curl -fsSL https://raw.githubusercontent.com/BackendCat/runewarn/v0.1.0/scripts/release.sha256 -o release.sha256
+  name=runewarn-0.2.0-linux-x86_64
+  curl -fsSLO "https://github.com/BackendCat/runewarn/releases/download/v0.2.0/$name.tar.gz"
+  curl -fsSL https://raw.githubusercontent.com/BackendCat/runewarn/v0.2.0/scripts/release.sha256 -o release.sha256
   sha256sum -c release.sha256
   tar xzf "$name.tar.gz"
   mkdir -p "$HOME/.local/bin"
@@ -62,6 +62,11 @@ Or [build it with the proofs](CONTRIBUTING.md#building).
 
 `runewarn-git` checks what is staged, `runewarn-git main...HEAD` what a branch adds. If a line was changed, the whole line counts.
 The names of new files count too.
+
+A pasted nonbreaking space can stop Python before the first statement.
+Use `runewarn-git --wide -- '*.py'` for a second check of staged Python files.
+The wider set also catches intended spaces in prose, such as the one before a French unit.
+A line with several kinds of trouble now shows an example of each reason.
 On the first day, `runewarn .` shows what is in the whole tree already.
 
 | Exit | Meaning |
@@ -84,7 +89,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: BackendCat/runewarn@v0.1.0
+      - uses: BackendCat/runewarn@v0.2.0
 ```
 
 A pull request can also change this workflow, and then its own version runs. So look at changes under `.github`.
@@ -100,7 +105,7 @@ For [pre-commit](https://pre-commit.com/), in `.pre-commit-config.yaml`:
 ```yaml
 repos:
   - repo: https://github.com/BackendCat/runewarn
-    rev: v0.1.0
+    rev: v0.2.0
     hooks:
       - id: runewarn
 ```

@@ -56,6 +56,9 @@ LIBRARY = [
     ("out.push(hex(b / 16))", "out.push(hex(b))"),
 ]
 PROGRAM = [
+    ("output.rt", "last.extra.push((p.code, name));", "last.extra.clear();"),
+    ("output.rt", "!last.extra.iter().any", "true || last.extra.iter().any"),
+    ("output.rt", "code, name, advice(code)", "code, name, advice(p.code)"),
     ("main.rt", "Err(_) if bytes[..bytes.len().min(HEAD)].contains(&0)", "_ if bytes[..bytes.len().min(HEAD)].contains(&0)"),
     ("main.rt", "r.0 <= line && line <= r.1", "r.0 <= line && line < r.1"),
     ("main.rt", "!(code == 0xfeff && byte != 0 && start == 0) && ", ""),
@@ -76,6 +79,8 @@ PROGRAM = [
     ("main.rt", "self.report.file_done(raw)?;\n        self.entries.push((raw.to_vec(), 0, 0, 1", "self.entries.push((raw.to_vec(), 0, 0, 1"),
 ]
 SCRIPTS = [
+    ("runewarn-git", 'flags+=("$1")', 'flags=("$1")'),
+    ("runewarn-git", '|| ${1:-} == --wide ', ''),
     ("action.yml", "RUNEWARN_EXCLUDE:", "RUNEWARN_EXCLUDES:"),
     ("runewarn-git", "range=(--cached)", "range=(HEAD)"),
     ("runewarn-git", "git diff --text -U0", "git diff --text -U1"),

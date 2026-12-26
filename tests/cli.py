@@ -217,4 +217,14 @@ marks = [0xe0100, 0x202e, 0x2066, 0xe0061, 0x3164, 0x200b, 0x200c, 0x200d, 0xfef
 put("sample.js", "".join("let a" + chr(c) + "b = 1\n" for c in marks))
 events = doc(1, "review", "sample.js")["events"]
 assert [e["code"] for e in events] == [f"U+{c:04X}" for c in marks]
+
+# One annotation per line, but a repeated space must not bury a change of order.
+put("several", "x\u200b\u202e\u202e\u2028\u2029\n")
+for opts in [(), ("--github",)]:
+    line, summary = call(1, *opts, "several").stdout.splitlines()
+    assert b"several:1:2:" in line and b"5 invisible" in line, line
+    assert line.count(b"RIGHT-TO-LEFT OVERRIDE") == 1 and b"another order" in line, line
+    assert b"LINE SEPARATOR" in line and b"ends a line" in line, line
+    assert b"ZERO WIDTH SPACE" in line and b"makes two texts" in line, line
+assert len(doc(1, "review", "several")["events"]) == 5
 print("program: passed")
