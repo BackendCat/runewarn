@@ -1,0 +1,140 @@
+"""Plants faults one at a time in a copy. Those in the library have to be refused by the proofs, those in the program and the scripts have
+to be found by the tests.
+
+  refused.py proofs FOLDER COMMAND...      COMMAND builds the library in a fresh copy under FOLDER, made for each fault
+  refused.py scripts FOLDER PROGRAM        tests/git.py and tests/action.py have to fail
+  refused.py program NEW_FOLDER NUMBER         only writes the copy with fault NUMBER of the program (0: how many), to be built and tested with tests/cli.py
+"""
+
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+
+LIBRARY = [
+    # What counts as invisible, and where it is.
+    ("c == 0xad", "c == 0xae"),
+    ("c <= 0xe0fff", "c < 0xe0fff"),
+    ("hits.push((at, end, c))", "hits.push((end, end, c))"),
+    ("hits.len() == limit", "hits.len() > limit"),
+    # Input that is cut or not UTF-8 gets no answer.
+    ("chunk.len() > declared", "chunk.len() >= declared"),
+    ("bytes.len() != declared", "bytes.len() < declared"),
+    ("Err(_) => None", "Err(_) => Some(Vec::new())"),
+    ("Ok(n) if n == 0", "Ok(n) if n <= 1"),
+    # Where a mark belongs.
+    ("row.len()] == row", "row.len()] != row"),
+    ("0xfeff && at == 0", "0xfeff && at <= 1"),
+    ("form == 0 || form == shape", "form == 1 || form == shape"),
+    ("unspaced(left) && unspaced(right)", "unspaced(left) || unspaced(right)"),
+    ("(order_mark(c) && rtl)", "order_mark(c)"),
+    ("joining == b'D' || joining == b'R'", "joining == b'D' || joining == b'U'"),
+    ("if order_mark(c) { 4 } else { 0 }", "if order_mark(c) { 0 } else { 4 }"),
+    ("(mode == 4 && kind == 0)", "mode == 4"),
+    ("let ahead = seek(after, false, line", "let ahead = seek(after, true, line"),
+    # Each file is in the account once, and only a file that was read to its end is clean.
+    ("probe = [0u8; 1]", "probe = [0u8; 0]"),
+    ("entry.1 == entry.2", "entry.1 >= entry.2"),
+    ("bucket(entry) == kind", "bucket(entry) != kind"),
+    ("if clean == entries.len()", "if clean <= entries.len()"),
+    ("!same_path(name, &entry.0)", "!same_path(name, name)"),
+    ("if !accounted(names, entries)", "if accounted(names, entries)"),
+    ("if !written || state == 2", "if written || state == 2"),
+    ("entry.3 == 0", "entry.3 <= 1"),
+    ("entry.4 < ERROR", "entry.4 <= ERROR + 1"),
+    ("count(entries, SKIPPED)", "count(entries, REVIEW)"),
+    ("if errors > 0", "if errors > 1"),
+    ("if entries.is_empty() || skipped > 0", "if skipped > 0"),
+    ("pending.next().is_none()", "true"),
+    ("if !written || state == 2", "if state == 2"),
+    # Names can't disturb a report.
+    ("b == b'_'", "b == b'_' || b == 34"),
+    ("out.push(hex(b / 16))", "out.push(hex(b))"),
+]
+PROGRAM = [
+    ("main.rt", "Err(_) if bytes.contains(&0)", "_ if bytes.contains(&0)"),
+    ("main.rt", "r.0 <= line && line <= r.1", "r.0 <= line && line < r.1"),
+    ("main.rt", "!(code == 0xfeff && byte != 0 && start == 0) && ", ""),
+    ("main.rt", "room -= hits.len();", ""),
+    ("main.rt", 'Kind::Encoding.meaning(), None)?;\n                if self', 'Kind::Encoding.meaning(), None)?;\n                if false && self'),
+    ("main.rt", 'if names.last().is_some_and(|b| *b != 0) { return Err("the list on stdin is cut off: no NUL byte at its end"); }', ""),
+    ("main.rt", "review.report.finish(&review.entries, review.wide, state).is_ok()", "{ let _ = review.report.finish(&review.entries, review.wide, state); true }"),
+    ("main.rt", "} else if b & 0xc0 != 0x80 {", "} else {"),
+    ("output.rt", "'\\n' => out.push_str(\"%0A\"),", ""),
+    ("output.rt", "!c.is_control() && !runewarn::marked(true, c as u32)", "!c.is_control()"),
+    ("output.rt", "last.line == p.line", "last.line <= p.line"),
+    ("input.rt", "declared > MAX_BYTES", "declared > MAX_BYTES + 1"),
+]
+SCRIPTS = [
+    ("runewarn-git", "range=(--cached)", "range=(HEAD)"),
+    ("runewarn-git", "git diff --text -U0", "git diff --text -U1"),
+    ("runewarn-git", "--inter-hunk-context=0 ", ""),
+    ("runewarn-git", '"$old" "$new" >"$tmp/diff"', '"$new" "$old" >"$tmp/diff"'),
+    ("runewarn-git", "100644|100755|120000) ;;", "100644|100755) ;; 120000) continue ;;"),
+    ("runewarn-git", "-M100%", "-M50%"),
+    ("runewarn-git", "(( status <= 1 )) || exit 2", ""),
+    ("get.sh", 'right "$new/archive" || fail', 'true || fail'),
+    ("get.sh", 'if ! right "$folder/$archive"; then', "if false; then"),
+    ("action.sh", '--github "$fork" "$head"', '--github "$base" "$head"'),
+    ("action.sh", "if [[ -s $work/wanted ]]; then", "if true; then"),
+    ("action.sh", '"${patterns[@]}" || status=$?', '"${patterns[@]}" || true'),
+]
+
+root = Path(__file__).resolve().parents[1]
+
+
+def plant(folder, file, old, new):
+    shutil.copytree(root, folder, symlinks=True, ignore=shutil.ignore_patterns("LEAD-NOTE.md", ".git", ".scratch", "bazel-*", "MODULE.bazel.lock", "__pycache__", ".cache"))
+    if (root / ".cache/upstream").exists():
+        (folder / ".cache").mkdir()
+        (folder / ".cache/upstream").symlink_to((root / ".cache/upstream").resolve())
+    path = folder / file
+    text = path.read_text()
+    assert text.count(old) == 1, (file, old, text.count(old))
+    path.write_text(text.replace(old, new))
+
+
+def main():
+    what, folder = sys.argv[1], Path(sys.argv[2]).resolve()
+    if root in folder.parents and not any(part in (".cache", ".scratch") for part in folder.relative_to(root).parts[:1]):
+        sys.exit("Use a folder outside the checkout or under .scratch")
+    if what == "program":
+        n = int(sys.argv[3])
+        if n == 0:
+            return print(len(PROGRAM))
+        file, old, new = PROGRAM[n - 1]
+        return plant(folder, "cli/src/" + file, old, new)
+    folder.mkdir(exist_ok=True)
+    missed = 0
+    if what == "proofs":
+        for old, new in LIBRARY:
+            with TemporaryDirectory(dir=folder) as work:
+                copy = Path(work) / "copy"
+                plant(copy, "src/lib.rt", old, new)
+                p = subprocess.run(sys.argv[3:], cwd=copy, capture_output=True, text=True)
+            text = p.stdout + p.stderr
+            # A fault that doesn't compile shows nothing about the proofs.
+            proof_errors = ("has goals that its tactic", "found no proof", "finds no proof", "the two types differ")
+            refused = p.returncode != 0 and "Checking the " in text and any(msg in text for msg in proof_errors)
+            missed += not refused
+            first = next((l for l in text.splitlines() if l.startswith("error")), "no error").strip()
+            print("refused" if refused else "NOT REFUSED", "|", new, "|", first, flush=True)
+    elif what == "scripts":
+        for file, old, new in SCRIPTS:
+            with TemporaryDirectory(dir=folder) as work:
+                plant(Path(work) / "copy", "scripts/" + file, old, new)
+                found = []
+                for test in ("git.py", "action.py"):
+                    p = subprocess.run([sys.executable, "-I", Path(work) / "copy/tests" / test, sys.argv[3], Path(work) / test], capture_output=True, text=True)
+                    if p.returncode and "AssertionError" in p.stderr:
+                        found.append(test + ": " + p.stderr.strip().splitlines()[-1][:110])
+            missed += not found
+            print("found" if found else "NOT FOUND", "|", new, "|", *found, flush=True)
+    else:
+        sys.exit(__doc__)
+    sys.exit(missed != 0)
+
+
+if __name__ == "__main__":
+    main()
