@@ -42,8 +42,8 @@ A byte order mark is never expected in a name.
 - An exact listed variation or emoji sequence covering the mark.
   Some Mongolian variants also require a matching joining form.
 - U+180E between two Mongolian letters, U+1820 through U+18AA.
-- U+200B beside a character of a script that is written without spaces:
-  Thai, Lao, Myanmar, Khmer, Tai Le, New Tai Lue, Tai Tham or Tai Viet.
+- U+200B beside a character in `unspaced` in `specs/Context.antt`. This includes
+  the baht sign and omits Myanmar Extended-C.
 - U+061C, U+200E or U+200F with a character tagged R, AL or AN on the
   same LF-delimited line. The table excludes default ignorables.
   An Arabic number can suffice. Overrides, embeddings and isolates
