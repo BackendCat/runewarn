@@ -64,8 +64,8 @@ skipped entries. See [report statuses](usage.md#what-passed).
 - Git selects blobs and added lines. A shallow local history can lack a merge
   base. Fetch enough history before comparing. GitHub must serve the specified
   commits and report the right merge base.
-- The archive is built and signed once on GitHub, and then its SHA-256 is
-  written into the tagged commit. So a commit ID fixes the program too.
+- The tagged commit pins the proved archive's SHA-256. The release has
+  separate checksums for portable archives.
 - A required check can name a source app. Jobs from the same app can still
   share a name. Review changes under `.github/workflows`.
 - Trust the workflow, release reference, SHA-256, runner and local hook cache
