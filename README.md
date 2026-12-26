@@ -100,8 +100,8 @@ jobs:
 ```
 
 A pull request can also change this workflow, and then its own version runs. So look at changes under `.github`.
-`on: pull_request_target` always takes the version of your branch. In a public repository GitHub has started it since 2 December 2026
-only if you [allow it](https://docs.github.com/en/actions/how-tos/administer/control-workflow-execution).
+`pull_request_target` uses the base repository's default branch. Since 2 December 2026, public repositories must
+[allow it](https://docs.github.com/en/actions/how-tos/administer/control-workflow-execution).
 
 The Action takes the changed files from Git as data. It doesn't check them out and runs nothing of them, so add no step that does.
 
