@@ -15,6 +15,14 @@ changes = [
     ("row.len()] == row", "row.len()] != row"),
     ("0xfeff && at == 0", "0xfeff && at <= 1"),
     ("form == 0 || form == shape", "form == 1 || form == shape"),
+    ("entry.3 == 0", "entry.3 <= 1"),
+    ("entry.1 == entry.2", "entry.1 >= entry.2"),
+    ("entry.4 < ERROR", "entry.4 <= ERROR + 1"),
+    ("bucket(entry) == kind", "bucket(entry) != kind"),
+    ("count(entries, BINARY)", "count(entries, REVIEW)"),
+    ("if errors > 0", "if errors > 1"),
+    ("if clean == entries.len()", "if clean <= entries.len()"),
+    ("if !written || state == 2", "if written || state == 2"),
 ]
 
 root = Path(__file__).resolve().parents[1]
