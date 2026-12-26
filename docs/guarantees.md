@@ -80,8 +80,8 @@ skipped entries. See [report statuses](usage.md#what-passed).
 - A directory scan is no snapshot. Size and timestamp checks can miss a
   concurrent change. Scan a stable tree or compare immutable commits.
 - The program reads one whole file at a time. It also stores names, entries,
-  ranges and marks. Long lines with many direction marks can take quadratic
-  time. Git needs temporary disk space for changed blobs and diffs. Set job
+  ranges and marks. Since 0.2.0 it computes direction once per marked line.
+  Git needs temporary space for changed blobs and diffs. Set job
   limits and treat a killed process as incomplete.
 - Paths and positions appear in logs. Git writes blob contents to a private
   temporary directory. Normal exits remove it. A killed job can leave it
