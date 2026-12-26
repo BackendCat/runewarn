@@ -42,6 +42,26 @@ fn oracle() {
     for (bytes, valid) in go {
         splits(&bytes, valid);
     }
+    for sample in [
+        "commenting-out.txt",
+        "stretched-string.txt",
+        "invisible-function.txt",
+        "homoglyph-function.txt",
+    ] {
+        splits(&fs::read(home.join(sample)).unwrap(), true);
+    }
+    for name in [
+        "sequences",
+        "wrong-forms",
+        "local",
+        "invalid-context",
+        "outside",
+        "isolated",
+    ] {
+        for line in fs::read(home.join(name)).unwrap().split(|&b| b == b'\n') {
+            splits(line, true);
+        }
+    }
     let flags = fs::read(home.join("flags")).unwrap();
     assert_eq!(flags.len(), 0x110000);
     let mut all = String::new();

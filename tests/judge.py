@@ -65,8 +65,17 @@ for c in wide:
 (work / "flags").write_bytes(flags)
 go_tests()
 print("scalars in dicp, wide", len(raw), len(wide), flush=True)
-subprocess.run(["cargo", "test", "--release", "--locked", "--", "--include-ignored"],
-               env=dict(os.environ, HIDDEN_ORACLE=str(work), HIDDEN_UCD=str(home)), check=True)
+names = {}
+for row in (home / "UnicodeData.txt").read_text().splitlines():
+    n, name, *_ = row.split(";")
+    if int(n, 16) in wide:
+        names[int(n, 16)] = name
+for row in (home / "NameAliases.txt").read_text().splitlines():
+    if not row or row.startswith("#"):
+        continue
+    n, name, alias = row.split(";")
+    if alias in ("control", "figment") and int(n, 16) in wide:
+        names[int(n, 16)] = name
 
 
 def compare(path, kinds):
@@ -90,6 +99,9 @@ def compare(path, kinds):
     assert len(got) == len(want) == len(kinds), (len(got), len(want), len(kinds))
     for e, span, kind in zip(got, want, kinds):
         assert tuple(e[k] for k in ("line", "column", "byte", "end", "code")) == span
+        cp = int(e["code"][2:], 16)
+        unnamed = "RESERVED DEFAULT IGNORABLE" if cp in raw else "NONCHARACTER"
+        assert e["name"] == names.get(cp, unnamed), e
         assert e["kind"] == kind and e["name"].isascii() and e["name"], e
     assert proc.returncode == int("review" in kinds)
 
@@ -147,3 +159,6 @@ for stem, n, digest in [
 ]:
     compare(external(stem + ".txt", samples + stem + ".js", digest), ["review"] * n)
     print(stem, n)
+
+subprocess.run(["cargo", "test", "--release", "--locked", "--", "--include-ignored"],
+               env=dict(os.environ, HIDDEN_ORACLE=str(work), HIDDEN_UCD=str(home)), check=True)
