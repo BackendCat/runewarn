@@ -1,0 +1,11 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.oracle.crate.given use check_file-given
+
+-- No restriction on other sessions. through_eof specifies this reader's own calls.
+abbrev pub check_file {𝓁} : check_file-given {𝓁}
+check_file = record {
+    File-ghosts = record { allows = λ _ _. Unit {_} };
+    AnyRead-ghosts = record { allows = λ _ _. Unit {_} };
+}

@@ -1,0 +1,11 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.oracle.crate.needs use check_file-new-reader-requires-clause-agree-goal, check_file-new-reader-requires-clause-allowed-goal
+
+pub check_file-new-reader-requires-clause-agree {𝓁} : check_file-new-reader-requires-clause-agree-goal {𝓁}
+check_file-new-reader-requires-clause-agree _ _ = (λ it. it, λ it. it)
+
+
+pub check_file-new-reader-requires-clause-allowed {𝓁} : check_file-new-reader-requires-clause-allowed-goal {𝓁}
+check_file-new-reader-requires-clause-allowed _ _ _ _ _ _ _ _ _ _ = tt
