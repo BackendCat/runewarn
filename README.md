@@ -61,7 +61,8 @@ Or [build it with the proofs](CONTRIBUTING.md#building).
 ## Check a change
 
 `runewarn-git` checks what is staged, `runewarn-git main...HEAD` what a branch adds. If a line was changed, the whole line counts.
-The names of new files count too. `runewarn src/` checks whole files.
+The names of new files count too.
+On the first day, `runewarn .` shows what is in the whole tree already.
 
 | Exit | Meaning |
 |---|---|
