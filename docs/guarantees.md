@@ -66,9 +66,8 @@ skipped entries. See [report statuses](usage.md#what-passed).
   commits and report the right merge base.
 - The archive is built and signed once on GitHub, and then its SHA-256 is
   written into the tagged commit. So a commit ID fixes the program too.
-- A required check is known to GitHub by its name only. A pull request can
-  bring a workflow with a job of the same name, so read changes under
-  `.github/workflows` yourself.
+- A required check can name a source app. Jobs from the same app can still
+  share a name. Review changes under `.github/workflows`.
 - Trust the workflow, release reference, SHA-256, runner and local hook cache
   directory. A checksum cannot help if someone replaces the pin as well.
   Use a reviewed commit ID in place of a tag if the reference must stay fixed.
