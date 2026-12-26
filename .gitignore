@@ -1,6 +1,5 @@
 .cache/
-bazel-*
-MODULE.bazel.lock
+.scratch/
+/bazel-*
+/MODULE.bazel.lock
 __pycache__/
-/cli/src/unicode.rt
-/.scratch/

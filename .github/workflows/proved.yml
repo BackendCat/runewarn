@@ -1,0 +1,52 @@
+name: proved build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  proved:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: A tag names the version of MODULE.bazel and of the program
+        run: |
+          version=$(sed -n 's/^    version = "\(.*\)",$/\1/p' MODULE.bazel)
+          [ "$GITHUB_REF_TYPE" != tag ] || [ "$GITHUB_REF_NAME" = "v$version" ]
+          grep -qF "const VERSION: &str = \"$version\";" cli/src/main.rt
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      - uses: BackendCat/rattle-prebuilt@9bde8fad45121c3e5e35e1cc96818e9d8195668a # v1
+        with:
+          url: https://github.com/BackendCat/rattle-prebuilt/releases/download/rattle-3237c1496/rattle-3237c1496-linux-x86_64.tar.zst
+          sha256: b731d6d0c3fdf9127c165cf757b36b632e22212b0be28afb4628922cb0bb698f
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+
+      - name: Compare the committed table with the pinned Unicode inputs
+        run: |
+          python -I tools/tables.py .cache/ucd
+          python -I tools/tables.py .cache/ucd .cache/unicode.rt
+          cmp cli/src/unicode.rt .cache/unicode.rt
+
+      - name: Check the proofs and build the programs
+        run: bazel build --jobs=4 --local_resources=memory=12288 //...
+
+      - name: Test the library
+        run: bazel test --jobs=4 --local_resources=memory=12288 //:runewarn_test
