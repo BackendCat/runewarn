@@ -49,7 +49,7 @@ skipped entries. See [report statuses](usage.md#what-passed).
 | From a subfolder, `diff.relative` does not hide staged or committed changes elsewhere. Explicit Git path patterns still select files. | tests | [git.py](../tests/git.py) |
 | With `GIT_LITERAL_PATHSPECS=1`, a configured exclusion still leaves other files in the check. | tests | [git.py](../tests/git.py) |
 | An edit next to an old marked line can pass. Staged content wins over unstaged changes. A new file replacing a submodule is read. | tests | [git.py](../tests/git.py) |
-| What an author controls can't hide a file: attributes, 400 files, a line of 3 MB, a late NUL byte, links, odd names, submodules, a merge, a workflow of their own. Each is reported or named as not read, and nothing of it runs. | tests | "What an author may try" in [action.py](../tests/action.py) |
+| The test finds one marked file among 400 and checks selected names, skips and submodule messages. | tests | "What an author may try" in [action.py](../tests/action.py) |
 | A corrupt archive fails the hash check. A subsequent good download works, even after the cached program was replaced. | tests | `get` and the seeded cache histories in [action.py](../tests/action.py) |
 | The local Action simulation uses the merge base and leaves the submitted executable alone. | tests | `action` and `ran` in [action.py](../tests/action.py) |
 | The packaged tools produce the example output after installation. | tests | [readme.py](../tests/readme.py), using local downloads |
