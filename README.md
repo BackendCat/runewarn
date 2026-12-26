@@ -44,7 +44,7 @@ There is no per-character approval. In a JavaScript string, write an intentional
 The proved build, hook and Action need x86-64 Linux with AVX2.
 [Mac, ARM Linux and older PCs](docs/portable.md) have optional `-unproved` downloads.
 Unproved means this build lacks Rattle's compiler proof.
-For these files set `file` as in [Download and check](docs/portable.md#download-and-check), then run
+Sign in to GitHub CLI. Set `file` as in [Download and check](docs/portable.md#download-and-check) and run
 `gh attestation verify "$file" --repo BackendCat/runewarn --source-ref refs/tags/v0.2.1 --signer-workflow BackendCat/runewarn/.github/workflows/unproved.yml`.
 
 ### Proved build

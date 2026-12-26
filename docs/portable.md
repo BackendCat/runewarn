@@ -16,7 +16,7 @@ A release may have only the proved archive.
 
 Keep the two programs together. The Git hook installer uses the proved build.
 
-Start in an empty folder. Use [GitHub CLI](https://cli.github.com/) for
+Start empty. Sign in to [GitHub CLI](https://cli.github.com/) for
 the attestation. On a Mac, `uname -m` prints `arm64` on Apple silicon
 or `x86_64` on Intel or under Rosetta. On Linux set `platform` to
 `linux-arm64` or `linux-x86_64-old` instead and use `sha256sum -c`.
