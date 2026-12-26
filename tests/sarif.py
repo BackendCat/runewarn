@@ -18,7 +18,7 @@ name = os.fsdecode(bytes(i for i in range(1, 256) if i != 47))
 for status, args in [
     (0, ["plain"]),
     (2, ["--wide", "--all", "sample.js", "binary", "missing", "pipe", "link", name]),
-    (1, ["--strict", "emoji"]),
+    (1, ["--strict", "emoji", "latin"]),
     (1, ["--all", "tree", os.path.abspath("sample.js")]),
 ]:
     result = subprocess.run([exe, "--sarif", *args], capture_output=True, timeout=10)

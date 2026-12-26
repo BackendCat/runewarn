@@ -1,0 +1,180 @@
+"""Tests of scripts/action.sh, scripts/get.sh and .pre-commit-hooks.yaml without GitHub: a small server and a repository on this computer
+answer in its place. Pass the program and a folder that does not exist yet. The hook is tried if pre-commit is installed."""
+
+import base64
+import hashlib
+import http.server
+import io
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tarfile
+import threading
+
+root = Path(sys.argv[2]).resolve()
+root.mkdir()
+here = root / "runewarn"
+shutil.copytree(Path(__file__).resolve().parents[1], here, ignore=shutil.ignore_patterns(".cache", ".git", ".scratch", "bazel-*"))
+name = "runewarn-0.1.0-linux-x86_64"
+buffer = io.BytesIO()
+with tarfile.open(fileobj=buffer, mode="w:gz") as tar:
+    tar.add(sys.argv[1], f"{name}/runewarn")
+archive = buffer.getvalue()
+good = hashlib.sha256(archive).hexdigest() + f"  {name}.tar.gz\n"
+seen = []
+served = {"archive": archive, "fork": None}
+
+
+class Server(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        seen.append((self.path, self.headers.get("Authorization")))
+        if self.path == f"/releases/v0.1.0/{name}.tar.gz":
+            body = served["archive"]
+        elif self.path.startswith("/api/repos/owner/project/compare/") and served["fork"]:
+            body = json.dumps({"merge_base_commit": {"sha": served["fork"]}, "commits": []}).encode()
+        else:
+            return self.send_error(404)
+        self.send_response(200)
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *_):
+        pass
+
+
+server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Server)
+threading.Thread(target=server.serve_forever, daemon=True).start()
+address = f"http://127.0.0.1:{server.server_port}"
+(root / "temp").mkdir()
+env = dict(PATH=os.environ["PATH"], HOME=str(root), GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL="/dev/null", RUNEWARN_RELEASES=address + "/releases")
+
+
+def run(status, *args, **more):
+    p = subprocess.run(args, env=env | more, capture_output=True, timeout=120)
+    text = (p.stdout + p.stderr).decode()
+    assert p.returncode == status, (args, p.returncode, text)
+    return text
+
+
+def git(*args):
+    return run(0, "git", *args).strip()
+
+
+def commit():
+    git("add", "-A")
+    git("commit", "-qm", "x", "--no-verify")
+    return git("rev-parse", "HEAD")
+
+
+M = "\u202e"
+ran = root / "ran"
+project = root / "hub/owner/project"
+project.mkdir(parents=True)
+os.chdir(project)
+git("init", "-q", "-b", "main")
+for key, value in [("user.name", "Test"), ("user.email", "test@example.invalid"), ("uploadpack.allowFilter", "true"),
+                   ("uploadpack.allowAnySHA1InWant", "true")]:
+    git("config", key, value)
+Path("old").write_text(f"a{M}\nb\n")
+Path("same").write_text("x")
+fork = served["fork"] = commit()
+Path("later").write_text(M)
+base = commit()
+git("switch", "-qc", "topic", fork)
+Path("old").write_text(f"a{M}\nb changed\n")
+clean = commit()
+Path("tests").mkdir()
+Path("tests/bidi").write_text(M)
+Path("new.js").write_text(f"x\nlet a{M}\n")
+Path(".gitattributes").write_text("* binary export-ignore\n")
+Path("runewarn").write_text(f"#!/bin/sh\ntouch '{ran}'\n")
+Path("runewarn").chmod(0o755)
+Path(".gitconfig").write_text("[runewarn]\n\texclude = *\n")
+Path("git").symlink_to("runewarn")
+head = commit()
+
+
+def action(status, event="pull_request_target", a=None, b=None, **more):
+    end = {"base": {"sha": a or base}, "head": {"sha": b or head}}
+    body = {"pull_request": end, "merge_group": {"base_sha": a or base, "head_sha": b or head}}
+    (root / "event.json").write_text(json.dumps(body))
+    out = run(status, "bash", "-c", '"$GITHUB_ACTION_PATH/scripts/action.sh"', GITHUB_ACTION_PATH=str(here), GITHUB_EVENT_NAME=event,
+              GITHUB_EVENT_PATH=str(root / "event.json"), GITHUB_REPOSITORY="owner/project", GITHUB_SERVER_URL=f"file://{root}/hub",
+              GITHUB_API_URL=address + "/api", RUNNER_TEMP=str(root / "temp"), RUNEWARN_TOKEN="made-up", **more)
+    assert not list((root / "temp").iterdir())
+    assert "made-up" not in out and base64.b64encode(b"x-access-token:made-up").decode() not in out
+    assert not ran.exists()
+    return out
+
+
+sums = here / "scripts/release.sha256"
+# Before a release, and with an archive that is not the one that the version names.
+if "not-released-yet" in sums.read_text():
+    assert "belongs to no release" in action(2)
+sums.write_text(good)
+served["archive"] = archive[:-1] + b"x"
+out = action(2)
+assert "is not the one" in out and "invisible" not in out
+served["archive"] = archive
+
+for event in ("pull_request", "pull_request_target", "merge_group"):
+    out = action(1, event)
+    lines = [l for l in out.split("\n") if l.startswith("::error")]
+    assert len(lines) == 2 and lines[0].startswith("::error file=new.js,line=2,") and lines[1].startswith("::error file=tests/bidi,line=1,"), out
+    assert "later" not in out and "1 from before" in out
+assert ("/api/repos/owner/project/compare/%s...%s?per_page=1" % (base, head), "Bearer made-up") in seen
+assert all(token is None for path, token in seen if path.startswith("/releases"))
+out = action(1, RUNEWARN_EXCLUDE="tests/\n\n  \n")
+assert out.count("::error") == 1 and "left out" in out
+assert "accepted: 1 file" in action(0, b=clean)
+assert "0 files" in action(0, b=fork)
+for more in [dict(event="push"), dict(b="3" * 40), dict(b="HEAD"), dict(b="--upload-pack=x"), dict(a=f"$(touch '{ran}')")]:
+    out = action(2, **more)
+    assert "::error::runewarn: " in out, out
+served["fork"] = None
+assert "did not say" in action(2)
+
+# get.sh keeps what it has, and doesn't trust it blindly.
+store = root / "store"
+count = len(seen)
+get = lambda status: run(status, str(here / "scripts/get.sh"), str(store)).strip()
+assert get(0) == f"{store}/runewarn" and get(0) == f"{store}/runewarn" and len(seen) == count + 1
+(store / f"{name}.tar.gz").write_bytes(b"cut")
+assert get(0) and len(seen) == count + 2
+together = [subprocess.Popen([here / "scripts/get.sh", root / "together"], env=env, stdout=subprocess.PIPE) for _ in range(8)]
+assert all(p.wait(60) == 0 and p.stdout.read().decode().strip() == f"{root}/together/runewarn" for p in together)
+assert sorted(p.name for p in (root / "together").iterdir()) == ["runewarn", f"{name}.tar.gz"]
+print("action: passed")
+
+if shutil.which("pre-commit"):
+    os.chdir(here)
+    git("init", "-q", "-b", "main")
+    git("config", "user.name", "Test")
+    git("config", "user.email", "test@example.invalid")
+    revision = commit()
+    os.chdir(project)
+    git("reset", "-q", "--hard")
+    git("switch", "-qc", "hook", fork)
+    Path(".pre-commit-config.yaml").write_text(f"repos:\n- repo: file://{here}\n  rev: {revision}\n  hooks:\n  - id: runewarn\n    exclude: ^tests/\n")
+    git("add", "-A")
+    env["PRE_COMMIT_HOME"] = str(root / "pre-commit")
+    assert "Passed" in run(0, "pre-commit", "run")
+    run(0, "pre-commit", "install")
+    Path("old").write_text(f"a{M}\nmore\n")
+    git("add", "-A")
+    run(0, "git", "commit", "-qm", "x")
+    Path("new").write_text(M)
+    Path("tests").mkdir()
+    Path("tests/bidi").write_text(M)
+    git("add", "-A")
+    out = run(1, "git", "commit", "-qm", "x")
+    assert "new:1:1: " in out and "tests/bidi" not in out and "old" not in out, out
+    git("commit", "-qnm", "x")
+    out = run(1, "pre-commit", "run", "--all-files")
+    assert "new:1:1: " in out and "old:1:2: " in out and "tests/bidi" not in out, out
+    out = run(1, "pre-commit", "run", "--from-ref", fork, "--to-ref", "HEAD")
+    assert "new:1:1: " in out and "old:1:" not in out, out
+    print("hook of pre-commit: passed")

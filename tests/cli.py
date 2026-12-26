@@ -1,169 +1,164 @@
-"""Integration tests. Pass a release executable and a fresh directory."""
+"""Tests of the program. Pass it and a folder that does not exist yet."""
 
-import hashlib
 import json
 import os
 from pathlib import Path
 import subprocess
 import sys
+from urllib.parse import quote_from_bytes, unquote_to_bytes
 
 exe = Path(sys.argv[1]).resolve()
 Path(sys.argv[2]).mkdir()
 os.chdir(sys.argv[2])
 
 
-def run(code, *args, fmt="--json"):
-    proc = subprocess.run([exe, fmt, "--wide", *args], capture_output=True, timeout=15)
-    assert proc.returncode == code, (args, proc.returncode, proc.stderr, proc.stdout[:300])
-    assert proc.stdout.isascii()
-    return json.loads(proc.stdout)
+def call(code, *args, data=b"", env=None):
+    proc = subprocess.run([exe, *args], input=data, capture_output=True, timeout=30, env=env)
+    assert proc.returncode == code, (args, proc.returncode, proc.stderr, proc.stdout[:600])
+    return proc
 
 
-def status(code, state, *args):
-    doc = run(code, *args)
-    assert doc["status"] == state, doc
-    return doc["events"]
+def doc(code, state, *args, data=b""):
+    out = call(code, "--json", *args, data=data).stdout
+    assert out.isascii()
+    report = json.loads(out)
+    assert report["status"] == state, report
+    c = report["counts"]
+    assert c["files"] == sum(c[k + "_files"] for k in ("clear", "accepted", "review", "skipped", "error"))
+    return report
+
+
+def kinds(code, state, *args, data=b""):
+    return [e["kind"] for e in doc(code, state, *args, data=data)["events"]]
 
 
 def put(path, data):
     Path(path).write_bytes(data if isinstance(data, bytes) else data.encode())
 
 
+# What was read, and what was not.
 Path("empty").mkdir()
-status(0, "scoped", "empty")
-status(1, "review", "--strict", "empty")
+assert kinds(0, "skipped", "empty") == []
+kinds(1, "review", "--strict", "empty")
 put("plain", "")
-assert status(0, "clean", "--strict", "plain") == []
-assert status(2, "incomplete", "plain", "missing")[0]["path"] == "missing"
+assert kinds(0, "clean", "--strict", "plain") == []
+assert kinds(2, "incomplete", "plain", "missing") == ["error"]
+put("binary", b"\x89PNG\x00\xff\xe2\x80\xae")
+assert kinds(0, "skipped", "binary", "plain") == ["binary"]
+assert kinds(1, "review", "--strict", "binary") == ["binary"]
+# A NUL byte in text does not make it binary, and a mark beside it is found.
+put("nul", "/* \0 */ a\u202e")
+assert kinds(1, "review", "nul") == ["review"]
+# Other encodings: each valid stretch is read, with the right place.
+put("latin", b"# \xe9t\xe9\nname\n")
+assert kinds(0, "skipped", "latin") == ["encoding"]
+put("mixed", b"# \xe9\nab\xe2\x80\xaec\xff\xef\xbb\xbf\xff\xe2\x80")
+report = doc(1, "review", "mixed")
+assert [(e["kind"], e.get("line"), e.get("column"), e.get("byte")) for e in report["events"]] == [
+    ("encoding", None, None, None), ("review", 2, 3, 6), ("review", 2, 6, 11)], report
 for data in (b"\xc3", b"\xc0\x80", b"x\xed\xa0\x80", b"\xf4\x90\x80\x80"):
     put("bad", data)
-    status(2, "incomplete", "bad")
-put("binary", b"\x00\xff")
-assert status(1, "review", "binary")[0]["kind"] == "binary"
-status(0, "scoped", "--skip-binary", "binary")
-status(1, "review", "--strict", "--skip-binary", "binary")
+    assert kinds(0, "skipped", "bad") == ["encoding"]
 Path("link").symlink_to("plain")
 os.mkfifo("pipe")
-assert len(status(2, "incomplete", "pipe", "link")) == 2
+assert kinds(2, "incomplete", "pipe", "link") == ["error"] * 2
+Path("walk/.git").mkdir(parents=True)
+Path("walk/sub").mkdir()
+put("walk/.git/x", "\u202e")
+put("walk/sub/.hidden", "\u202e")
+Path("walk/sub/link").symlink_to("/etc")
+assert kinds(1, "review", "walk") == ["review", "link"]
+os.mkfifo("walk/pipe")
+assert "error" in kinds(2, "incomplete", "walk")
 with open("large", "wb") as f:
     f.truncate(128 * 1024**2 + 1)
-status(2, "incomplete", "large")
+assert kinds(2, "incomplete", "large") == ["error"]
 put("many", "\u200b" * 262145)
-status(2, "incomplete", "many")
-put("split", b"x" * 65535 + "\U000e0100".encode())
-assert status(1, "review", "split")[0]["byte"] == 65535
+assert kinds(2, "incomplete", "many") == ["error"]
+put("many", b"\xff" + "\u200b".encode() * 262145)
+assert kinds(2, "incomplete", "many") == ["error"]
+put("edge", b"x" * 65535 + "\U000e0100".encode())
+assert doc(1, "review", "edge")["events"][0]["byte"] == 65535
 
+# Where marks belong, and --strict.
 put("emoji", "\ufeff\u2764\ufe0f\ufe0f")
-assert len(status(1, "review", "emoji")) == 1
-assert [e["kind"] for e in status(1, "review", "--all", "emoji")] == ["expected", "expected", "review"]
+assert kinds(1, "review", "emoji") == ["review"]
+assert kinds(1, "review", "--all", "emoji") == ["expected", "expected", "review"]
 put("emoji", "\ufeff\u2764\ufe0f")
-assert not status(0, "accepted", "emoji")
-assert len(status(1, "review", "--strict", "emoji")) == 2
+assert kinds(0, "accepted", "emoji") == []
+assert kinds(1, "review", "--strict", "emoji") == ["expected"] * 2
 put("space", "\u00a0")
-assert run(0, "--dicp", "space")["profile"] == "dicp"
-assert status(1, "review", "space")[0]["name"] == "NO-BREAK SPACE"
-
-content = "a\r\n\U0001f335\u0301\u3164\u2800"
-put("sample", content)
-a, b = status(1, "review", "sample")
+assert kinds(0, "clean", "space") == []
+assert doc(1, "review", "--wide", "space")["set"] == "wide"
+put("sample", "a\r\n\U0001f335\u0301\u3164\u2800")
+a, b = doc(1, "review", "--wide", "sample")["events"]
 assert [a[k] for k in ("line", "column", "byte", "end", "code")] == [2, 3, 9, 12, "U+3164"]
 assert b["byte"] == 12 and b["column"] == 4 and b["name"] == "BRAILLE PATTERN BLANK"
-assert a["sha256"] == hashlib.sha256(content.encode()).hexdigest()
-sarif, = run(1, "sample", fmt="--sarif")["runs"]
-assert sarif["properties"]["counts"]["review"] == 2
-assert sarif["results"][0]["locations"][0]["physicalLocation"]["region"]["byteOffset"] == 9
-rows = [json.dumps({k: e[k] for k in ("path", "byte", "end", "sha256")}) for e in (a, b)]
-put("allow", rows[0])
-assert status(1, "review", "--allow", "allow", "sample") == [b]
-put("allow", "\n".join(rows))
-assert not status(0, "accepted", "--allow", "allow", "sample")
-assert len(status(1, "review", "--allow", "allow", "--strict", "sample")) == 2
-put("other", content)
-for path in ("other", "sample"):
-    put("sample", content + "!")
-    counts = run(1, "--allow", "allow", path)["counts"]
-    assert counts["stale"] == counts["review"] == 2
-    assert not counts["allowed"]
-for bad in ["{}", "not json", "\n".join([rows[0]] * 2)]:
-    put("allow", bad)
-    proc = subprocess.run([exe, "--allow", "allow", "sample"], capture_output=True, timeout=5)
-    assert proc.returncode == 2 and not proc.stdout
 
-Path("tree/sub").mkdir(parents=True)
-put("tree/.gitignore", "*.tmp\nskip/\n")
-put("tree/sub/.gitignore", "!keep.tmp\n")
-Path("tree/skip").mkdir()
-for path in ("tree/a.tmp", "tree/sub/keep.tmp", "tree/skip/a"):
-    put(path, "\u202e")
-assert len(status(1, "review", "tree")) == 3
-name = os.fsdecode(b"%\xff\n\x1b")
-put(name, "\u202e")
-assert status(1, "review", name)[0]["path"] == "%25%FF%0A%1B"
-proc = subprocess.run([exe, name], capture_output=True, timeout=5)
-assert b"%25%FF%0A%1B:1:1" in proc.stdout and b"\x1b" not in proc.stdout
-with open("/dev/full", "wb") as sink:
-    assert subprocess.run([exe, "plain"], stdout=sink, stderr=subprocess.PIPE, timeout=5).returncode == 2
+# The list on stdin.
+assert kinds(0, "skipped", "--files0") == []
+assert doc(0, "clean", "--files0", data=b"space\0plain\0plain\0")["counts"]["files"] == 3
+assert kinds(0, "skipped", "--files0", data=b"walk/sub\0link\0") == ["folder", "link"]
+assert kinds(2, "incomplete", "--files0", data=b"plain\0gone\0") == ["error"]
+for args, data in [(["--files0"], b"plain"), (["--files0"], b"plain\0\0"), (["--files0"], b"\0"), (["--files0", "plain"], b""), ([], b""),
+                   (["--files0", "--lines0"], b""), (["--json", "--sarif", "plain"], b""), (["--jsno"], b"")] + [
+                   (["--lines0"], b"sample\0" + x) for x in (b"", b"all", b"1\0", b"0-1\0", b"2-1\0", b"1-\0", b"1-2,\0", b"+1-2\0", b"1-99999999999999999999999\0")]:
+    proc = call(2, *args, data=data)
+    assert not proc.stdout and proc.stderr.startswith(b"runewarn: "), (args, data)
 
-def manifest(code, names, fmt="--json"):
-    proc = subprocess.run([exe, "--files0", fmt], input=names, capture_output=True, timeout=10)
-    assert proc.returncode == code, (proc.returncode, proc.stderr, proc.stdout[:250])
-    if proc.stdout:
-        return json.loads(proc.stdout)
-    assert code == 2
+# Only the lines that a change adds count.
+put("lines", "\u202e\n\u202e\n\u202e\n\u2764\ufe0f\n")
+for lines, code, state, want in [
+        (b"all", 1, "review", ["review"] * 3 + ["expected"]), (b"", 0, "accepted", ["old"] * 3 + ["expected"]),
+        (b"2-2", 1, "review", ["old", "review", "old", "expected"]), (b"4-9", 0, "accepted", ["old"] * 3 + ["expected"]),
+        (b"3-3,1-1", 1, "review", ["review", "old", "review", "expected"])]:
+    assert kinds(code, state, "--all", "--lines0", data=b"lines\0" + lines + b"\0") == want
+report = doc(0, "accepted", "--lines0", data=b"lines\0" + b"\0")
+assert report["events"] == [] and report["counts"]["old"] == 3
 
-
-assert manifest(0, b"")["status"] == "scoped"
-assert manifest(0, b"space\0")["status"] == "clean"
-assert manifest(0, b"plain\0plain\0")["counts"]["text"] == 2
-assert manifest(2, b"tree\0")["counts"]["errors"] == 1
-assert manifest(2, b"plain\0missing\0binary\0plain\0")["status"] == "incomplete"
-for names in [b"plain", b"plain\0\0", b"\0"]:
-    assert manifest(2, names) is None
-
-from urllib.parse import quote_from_bytes, unquote_to_bytes
-
-for raw in [b'--help', b'%"\\\x01\t\n\r\x1b\xff?#:,', b'::warning file=X::', b'abc\xe2\x80\xae', b' #[]@']:
-    put(os.fsdecode(raw), "\n\u202e")
-    event, = manifest(1, raw + b"\0")["events"]
-    assert unquote_to_bytes(event["path"]) == raw
-    sarif, = manifest(1, raw + b"\0", "--sarif")["runs"]
-    result, = sarif["results"]
-    place = result["locations"][0]["physicalLocation"]
-    assert unquote_to_bytes(place["artifactLocation"]["uri"]) == raw
-    assert result["properties"] == event and place["region"]["startLine"] == 2
-
-# Every Linux name byte except slash and NUL. Tilde is escaped too.
+# Names, in each form of the report.
 raw = bytes(b for b in range(1, 256) if b != 47)
-put(os.fsdecode(raw), "\u202e")
-encoded = quote_from_bytes(raw).replace("~", "%7E")
-event, = manifest(1, raw + b"\0")["events"]
-assert event["path"] == encoded
-result, = manifest(1, raw + b"\0", "--sarif")["runs"][0]["results"]
-assert result["locations"][0]["physicalLocation"]["artifactLocation"]["uri"] == encoded
+for name in [b"--help", b'%"\\\x01\t\n\r\x1b\xff?#:,', b"::error file=X::", b"abc\xe2\x80\xae", b" #[]@", raw]:
+    put(os.fsdecode(name), "\n\u202e")
+    event, = doc(1, "review", "--files0", data=name + b"\0")["events"]
+    assert unquote_to_bytes(event["path"]) == name
+    assert event["path"] == quote_from_bytes(name).replace("~", "%7E")
+    run, = json.loads(call(1, "--sarif", "--files0", data=name + b"\0").stdout)["runs"]
+    result, = run["results"]
+    place = result["locations"][0]["physicalLocation"]
+    assert unquote_to_bytes(place["artifactLocation"]["uri"]) == name
+    assert result["properties"] == event and place["region"]["startLine"] == 2
+    text = call(1, "--files0", data=name + b"\0").stdout
+    assert len(text.splitlines()) == 2 and b"\x1b" not in text and b"\xe2\x80\xae" not in text
+    for more in ([], ["--all"]):
+        text = call(1, "--github", *more, "--files0", data=name + b"\0").stdout
+        commands = [l for l in text.split(b"\n") if l.startswith(b"::")]
+        assert len(commands) == 1 and commands[0].startswith(b"::error") and b"\r" not in text, text
+    put("strange", b"\x00\xff")
+    os.replace("strange", os.fsdecode(name))
+    assert not any(l.startswith(b"::") for l in call(0, "--github", "--files0", data=name + b"\0").stdout.split(b"\n"))
+put("\u6587 file", "\u202e")
+assert "\u6587 file:1:1: ".encode() in call(1, "\u6587 file").stdout
 
-for cp in [0x202e, 0xe0100, 0xfe00, 0xe007f, 0x3164, 0xffa0, 0x200b, 0x200c, 0x200d]:
-    put("source", "name" + chr(cp) + "more")
-    hit, = manifest(1, b"source\0")["events"]
-    assert hit["code"] == f"U+{cp:04X}" and hit["kind"] == "review"
-put("source", "x\u202e" * 500)
-lines = subprocess.run([exe, "source"], capture_output=True, timeout=5).stdout.splitlines()
-assert len(lines) == 2 and b"(x500)" in lines[0] and b"--all" in lines[1]
-assert len(manifest(1, b"source\0")["events"]) == 500
-out = subprocess.run([exe, "source", "source"], capture_output=True, timeout=5)
-assert out.returncode == 1 and out.stdout.count(b"can reorder") == 1
-assert out.stdout.count(b"U+202E RIGHT-TO-LEFT OVERRIDE") == 2
-paths = ["binary"] * 15
-for flags, length in [([], 5), (["--all"], 16)]:
-    out = subprocess.run([exe, *flags, *paths], timeout=5, capture_output=True)
-    assert out.returncode == 1 and len(out.stdout.splitlines()) == length
-    assert b"15 binary" in out.stdout and (b"12 more" in out.stdout) == (length == 5)
-assert len(manifest(1, b"binary\0" * 15)["events"]) == 15
+# The text for people: a line of the file is a line of the report.
+put("long", "x" + "".join(map(chr, range(0xe0100, 0xe01f0))) + "\n")
+out = call(1, "long").stdout.splitlines()
+assert len(out) == 2 and out[0].startswith(b"long:1:2: 240 invisible characters from U+E0100 to U+E01EF, first U+E0100 VARIATION SELECTOR-17"), out
+put("long", "x\u202e\u202e\n" * 500)
+out = call(1, "long").stdout.splitlines()
+assert len(out) == 7 and out[4].startswith(b"long:5:2: 2 times U+202E") and out[5] == b"long: and 495 more lines" and b"--all" in out[6], out
+assert len(call(1, "--all", "long").stdout.splitlines()) == 1001
+for n in (5, 6, 7):
+    put("long", "x\u202e\n" * n)
+    out = call(1, "long").stdout.splitlines()
+    assert len(out) == 6 + (n > 5) and (n == 5 or out[5].startswith(b"long: and %d more line" % (n - 5))), out
+assert call(0, "binary", "plain").stdout == b"skipped: 2 files, no invisible character to look at (1 binary file not read)\n"
+with open("/dev/full", "wb") as sink:
+    for args in (["plain"], ["--json", "plain"], ["--help"], ["--version"]):
+        assert subprocess.run([exe, *args], stdout=sink, stderr=subprocess.PIPE, timeout=5).returncode == 2
+
 marks = [0xe0100, 0x202e, 0x2066, 0xe0061, 0x3164, 0x200b, 0x200c, 0x200d, 0xfeff]
 put("sample.js", "".join("let a" + chr(c) + "b = 1\n" for c in marks))
-example = subprocess.run([exe, "sample.js"], capture_output=True, timeout=5)
-lines = example.stdout.splitlines()
-assert example.returncode == 1 and len(lines) == 10
-for line, (i, c) in zip(lines, enumerate(marks, 1)):
-    assert line.startswith(f"sample.js:{i}:6  review  U+{c:04X} ".encode())
-assert b"9 to review in 1 file," in lines[-1]
-print("CLI checks passed")
+events = doc(1, "review", "sample.js")["events"]
+assert [e["code"] for e in events] == [f"U+{c:04X}" for c in marks]
+print("program: passed")

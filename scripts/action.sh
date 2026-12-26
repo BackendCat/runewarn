@@ -22,7 +22,8 @@ here=$(dirname "$(readlink -f "$0")")
 program=$("$here/get.sh" "$work/program") || fail 'the program could not be fetched, see above'
 
 # Where the branch began. Asking for it saves fetching the whole history.
-printf 'header = "Authorization: Bearer %s"\n' "$RUNEWARN_TOKEN" >"$work/header"
+: >"$work/header"
+if [[ -n $RUNEWARN_TOKEN ]]; then printf 'header = "Authorization: Bearer %s"\n' "$RUNEWARN_TOKEN" >"$work/header"; fi
 fork=$(curl -qfsSL --retry 3 --max-time 120 -K "$work/header" -H 'Accept: application/vnd.github+json' \
     "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/compare/$base...$head?per_page=1" | jq -r .merge_base_commit.sha) || fail 'GitHub did not say where the branch began'
 [[ $fork =~ $commit ]] || fail 'GitHub did not say where the branch began'
@@ -30,10 +31,12 @@ fork=$(curl -qfsSL --retry 3 --max-time 120 -K "$work/header" -H 'Accept: applic
 git init -q --bare "$work/repository"
 cd "$work/repository"
 git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
-# In the environment, so that the token is in no command line and in no file of the repository.
-export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="http.$GITHUB_SERVER_URL/.extraheader"
-GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$RUNEWARN_TOKEN" | base64 -w0)"
-export GIT_CONFIG_VALUE_0
+if [[ -n $RUNEWARN_TOKEN ]]; then
+    # In the environment, so that the token is in no command line and in no file of the repository.
+    export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="http.$GITHUB_SERVER_URL/.extraheader"
+    GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$RUNEWARN_TOKEN" | base64 -w0)"
+    export GIT_CONFIG_VALUE_0
+fi
 git fetch -q --depth=1 --no-tags --filter=blob:none origin "$fork" "$head" || fail 'the commits could not be fetched'
 # All changed files in one go. If this Git can't, each is fetched when it is read.
 git diff --raw --no-abbrev -M100% -z --diff-filter=d "$fork" "$head" -- | tr '\0' '\n' |

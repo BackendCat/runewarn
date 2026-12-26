@@ -1,0 +1,143 @@
+"""Tests of runewarn-git and of the hook for pre-commit.com, in repositories made here. Pass the program and a folder that does not exist yet."""
+
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+scripts = Path(__file__).resolve().parents[1] / "scripts"
+root = Path(sys.argv[2]).resolve()
+root.mkdir()
+(root / "tmp").mkdir()
+env = dict(PATH=os.environ["PATH"], HOME=str(root), TMPDIR=str(root / "tmp"), GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL="/dev/null",
+           RUNEWARN=str(Path(sys.argv[1]).resolve()))
+script = str(scripts / "runewarn-git")
+
+
+def run(status, *args, **more):
+    p = subprocess.run(args, env=env | more, capture_output=True, timeout=60)
+    assert p.returncode == status, (args, p.returncode, p.stdout, p.stderr)
+    assert not list((root / "tmp").iterdir())
+    return (p.stdout + p.stderr).decode()
+
+
+def git(*args):
+    return run(0, "git", *args).strip()
+
+
+def repository(name):
+    path = root / name
+    path.mkdir()
+    os.chdir(path)
+    git("init", "-q", "-b", "main")
+    git("config", "user.name", "Test")
+    git("config", "user.email", "test@example.invalid")
+
+
+def commit():
+    git("add", "-A")
+    git("commit", "-qm", "x", "--no-verify", "--allow-empty")
+    return git("rev-parse", "HEAD")
+
+
+M = "\u202e"
+repository("one")
+assert "0 files" in run(0, script)
+Path("old").write_text(f"a{M}\nb\nc\n")
+Path("gone").write_text(M)
+git("add", "-A")
+assert "2 invisible characters to look at in 2 files" in run(1, script)
+start = commit()
+
+# A mark from before does not count when another line changes, and does when its own line changes.
+Path("old").write_text(f"a{M}\nb\nc changed\n")
+Path("gone").unlink()
+git("add", "-A")
+assert "1 from before" in run(0, script)
+Path("old").write_text(f"a{M} changed\nb\nc\n")
+git("add", "-A")
+assert "old:1:2: " in run(1, script)
+# Deleted lines alone add nothing. A new line at the end without a line feed is a line.
+Path("old").write_text(f"a{M}\nb\n")
+git("add", "-A")
+assert "1 from before" in run(0, script)
+Path("old").write_text(f"a{M}\nb\nc\nd{M}")
+git("add", "-A")
+assert "old:4:2: " in run(1, script) and "old:1:" not in run(1, script)
+# What is staged counts, not what lies in the folder.
+Path("old").write_text(f"a{M}\nb\nc\n")
+assert "old:4:2: " in run(1, script)
+git("add", "-A")
+Path("old").write_text(M * 5)
+assert "0 files" in run(0, script)
+git("checkout", "-q", "old")
+
+# A submitted .gitattributes and the user's settings of git diff change nothing.
+Path(".gitattributes").write_text("* -diff -text binary filter=evil diff=evil\n")
+git("config", "filter.evil.smudge", f"touch '{root}/ran'; cat")
+git("config", "diff.evil.textconv", "true")
+git("config", "diff.external", "false")
+git("config", "diff.interHunkContext", "9")
+git("config", "diff.noprefix", "true")
+git("config", "color.ui", "always")
+Path("old").write_text(f"a{M}\nb\nc\nd\ne{M}\n")
+git("add", "-A")
+out = run(1, script)
+assert "old:5:2: " in out and "old:1:" not in out, out
+assert not (root / "ran").exists()
+for key in ("diff.external", "color.ui", "filter.evil.smudge"):
+    git("config", "--unset", key)
+commit()
+
+# Names, renames, links, submodules, patterns.
+odd = "-,%:\n::error file=new::"
+Path("sub").mkdir()
+Path("sub", odd).write_text(f"\n{M}")
+git("mv", "old", "new")
+os.symlink(f"to{M}", "link")
+Path("tests").mkdir()
+Path("tests/bidi").write_text(M)
+git("add", "-A")
+git("update-index", "--add", "--cacheinfo", "160000," + start + ",module")
+out = run(1, script)
+assert "%3A%0A%3A%3Aerror" in out and "link:1:3: " in out and "tests/bidi:1:1: " in out and "new:" not in out and "submodule not read: module" in out, out
+out = run(1, script, "--github")
+assert sum(l.startswith("::") for l in out.split("\n")) == 3, out
+assert "tests/bidi" not in run(1, script, "--", ":!tests")
+git("config", "--add", "runewarn.exclude", "tests/")
+git("config", "--add", "runewarn.exclude", "sub")
+out = run(1, script)
+assert "1 invisible character to" in out and "left out" in out, out
+assert "0 files" in run(0, script, "--", "gone")
+os.chdir("sub")
+assert "1 invisible character to" in run(1, script)
+os.chdir("..")
+git("config", "--unset-all", "runewarn.exclude")
+git("reset", "-q", "--hard")
+
+# Two commits, and a branch that is behind.
+git("switch", "-qc", "topic", start)
+Path("topic").write_text(f"x{M}")
+Path("old").write_text(f"a{M}\nb\nc\nmore\n")
+topic = commit()
+out = run(1, script, "main...topic")
+assert "topic:1:2: " in out and "1 from before" in out and "gone" not in out, out
+assert "topic:1:2: " in run(1, script, start, topic)
+for args in (["main"], ["--no-such"], ["a", "b", "c"], ["1" * 40, "2" * 40], ["main...nothing"]):
+    run(2, script, *args)
+
+# As the hook of a repository.
+hook = Path(".git/hooks/pre-commit")
+hook.write_text(f"#!/bin/sh\nexec '{script}'\n")
+hook.chmod(0o755)
+Path("more").write_text(M)
+git("add", "-A")
+assert "more:1:1: " in run(1, "git", "commit", "-qm", "x")
+Path("more").write_text("fine")
+git("add", "-A")
+run(0, "git", "commit", "-qm", "x")
+env["RUNEWARN"] = "/no/such/program"
+Path("more").write_text("fine too")
+git("add", "-A")
+run(2, script)
+print("git: passed")

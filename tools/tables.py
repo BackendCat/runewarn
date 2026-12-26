@@ -63,7 +63,8 @@ def make_tables(files, out):
         c = int(code, 16)
         if c in raw or c in spaces or c == 0x2800:
             names[c] = name
-        if direction in ("R", "AL", "AN"):
+        # U+200F and U+061C have such a direction themselves, and must not vouch for each other.
+        if direction in ("R", "AL", "AN") and c not in raw:
             bidi[c] = ord("R")
         if category.startswith("L"):
             marks[c] = ord("L")

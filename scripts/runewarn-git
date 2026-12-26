@@ -75,4 +75,5 @@ done <"$tmp/changes"
 cd "$tmp/files"
 status=0
 "$scanner" --lines0 "${flags[@]}" <"$tmp/list" || status=$?
+(( status <= 1 )) || exit 2
 exit "$status"

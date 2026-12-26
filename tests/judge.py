@@ -63,7 +63,7 @@ for c in wide:
     flags[c] = 1 if c in raw else 2
 (work / "flags").write_bytes(flags)
 go_tests()
-print("scalars in dicp, wide", len(raw), len(wide), flush=True)
+print("scalars in the default set, wide", len(raw), len(wide), flush=True)
 names = {}
 for row in (home / "UnicodeData.txt").read_text().splitlines():
     n, name, *_ = row.split(";")
@@ -81,7 +81,7 @@ def compare(path, kinds):
     text = path.read_bytes().decode()
     proc = subprocess.run([exe, "--json", "--wide", "--all", path], capture_output=True, timeout=30)
     result = json.loads(proc.stdout)
-    assert result["counts"]["errors"] == 0 and proc.returncode in (0, 1)
+    assert result["counts"]["error_files"] == 0 and proc.returncode in (0, 1)
     got = result["events"]
     want = []
     line = column = 1
@@ -118,12 +118,12 @@ def sequences():
     examples = []
     wrong = []
     for key, total in [("emoji-variation-sequences", 742), ("emoji-zwj-sequences", 1614),
-                       ("emoji-sequences", 15), ("StandardizedVariants", 1437)]:
+                       ("emoji-sequences", 15), ("StandardizedVariants", 1437), ("emoji-test", 5244)]:
         count = 0
         for line in (home / (key + ".txt")).read_text().splitlines():
             if not line.partition("#")[0].strip():
                 continue
-            seq, typ, form, *_ = map(str.strip, line.partition("#")[0].split(";"))
+            seq, typ, form = [*map(str.strip, line.partition("#")[0].split(";")), ""][:3]
             if key == "emoji-sequences" and typ not in ("RGI_Emoji_Tag_Sequence", "Emoji_Keycap_Sequence"):
                 continue
             count += 1
@@ -142,12 +142,14 @@ def sequences():
 
 sequences()
 check(["X" + chr(c) + "X" for c in sorted(wide)], "review", "isolated")
-check(["\ufeffa", "\u06cc\u200c\u0631", "\u0628\u064e\u200c\u0627",
+check(["\ufeffa", "\u06cc\u200c\u0631", "\u0628\u064e\u200c\u0627", "\u0648\u200c\u0645", "\u0647\u200c", "\u0647\u200d.",
        "\u0915\u094d\u200d\u0937", "\u0915\u094d\u200c\u0937", "\u0d23\u0d4d\u200d\"",
-       "\u1828\u180e\u1820", "\u1780\u200b\u1781"], "expected", "local")
+       "\u1828\u180e\u1820", "\u1780\u200b\u1781", "\u0e01\u200b\u0e02", "\u0e81\u200b\u0e82", "\u1000\u103a\u200b\u1001",
+       "\u05d0 f()\u200e", "\u200fx \u0627", "\u200e\u0661", "a\u200eb\u05d0"], "expected", "local")
 check(["a\ufeff", "\U0001f469\u200d", "\u200d\U0001f4bb", "\U0001f3f4\U000e0067",
-       "\u0627\u200c\u0628", "\u0628\u200c\u0710", "\u0915\u094d\u200d\u093e",
-       "\u1820\u180e\u1820", "\u1780\u17b4\u1781", "\u1780\u200ba",
+       "a\u200c\u0628", "\u0915\u094d\u200d\u093e",
+       "\u1820\u180e\u1820", "\u1780\u17b4\u1781", "\u1780\u200ba", "\u0e01\u200b",
+       "\u05d0", "a\u200eb", "\u200f \u200f", "\u061c\u061c", "\u0627",
        "\u0915\u094d\u200d_", "A\ufe0f\ufe0f"], "review", "invalid-context")
 check(["a\u0430", "\ue000\U000f0000\U0010fffd", "plain\n"], "review", "outside")
 for stem, n, digest in [
