@@ -172,7 +172,7 @@ Leave these files out, and keep the check for the code:
       locales/he/
 ```
 
-In a clone, `git config --local --add runewarn.exclude locales/ar/` does the same. Nothing in these files is checked then. For one
+In a clone, run `git config --local --add runewarn.exclude locales/ar/`. Repeat for `locales/fa/` and `locales/he/`. For one
 text in a source file, an escape such as `\u2068` passes.
 
 For pre-commit use its own `exclude` regex on the hook. A hook runs from
