@@ -20,11 +20,11 @@ const HELP: &str = "\
 runewarn [OPTIONS] [--] PATH...
 git ls-files -z | runewarn --files0 [OPTIONS]
 
-Finds characters in source text that no editor shows. Folders are read with all
-that is in them, except .git. Links are not followed.
+Find Unicode marks that can be hard to see. Walk named folders except for
+.git entries. Skip links on the walk. Check the summary for skipped files.
 
-  --all      show each character, also those that are where they belong
-  --strict   fail for each invisible character and for each file not read
+  --all      show each mark, including expected marks and old lines
+  --strict   require at least one file, no skips and no marks
   --wide     also look for unusual spaces, C1 controls and noncharacters
   --files0   read file names from stdin, each ended by a NUL byte
   --lines0   as --files0, and after each name the lines that count, also ended
@@ -237,15 +237,15 @@ impl Review {
         };
         let bytes = input.bytes.as_slice();
         let kind = match std::str::from_utf8(bytes) {
+            Err(_) if bytes.contains(&0) => {
+                self.report.event(raw, Kind::Binary, Kind::Binary.meaning(), None)?;
+                runewarn::SKIPPED
+            }
             Ok(text) => match runewarn::scan(bytes, input.declared, LIMIT, self.wide) {
                 None => return self.error(raw, "has more than 262144 invisible characters"),
                 Some(hits) if hits.is_empty() => runewarn::CLEAR,
                 Some(hits) => if self.findings(item, bytes, &[(0, text, hits)])? { runewarn::REVIEW } else { runewarn::ACCEPTED },
             },
-            Err(_) if bytes.contains(&0) => {
-                self.report.event(raw, Kind::Binary, Kind::Binary.meaning(), None)?;
-                runewarn::SKIPPED
-            }
             Err(_) => {
                 let Some(parts) = self.stretches(bytes) else {
                     return self.error(raw, "has more than 262144 invisible characters");

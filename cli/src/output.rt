@@ -245,13 +245,15 @@ impl Report {
         let review = self.count(Kind::Review);
         if review > 0 {
             line.push_str(&format!(", {} to look at in {}", plural(review, "invisible character", "invisible characters"), plural(flagged, "file", "files")));
-        } else {
+        } else if state == 1 {
+            line.push_str(", --strict requires at least one file, no skips and no marks");
+        } else if errors == 0 {
             line.push_str(", no invisible character to look at");
         }
         if errors > 0 { line.push_str(&format!(", {} could not be read", errors)); }
         let mut rest = Vec::new();
         let n = self.count(Kind::Expected);
-        if n > 0 { rest.push(format!("{} where they belong", n)); }
+        if n > 0 { rest.push(format!("{} expected", n)); }
         let n = self.count(Kind::Old);
         if n > 0 { rest.push(format!("{} from before", n)); }
         for (kind, one, many) in [(Kind::Binary, "binary file not read", "binary files not read"),

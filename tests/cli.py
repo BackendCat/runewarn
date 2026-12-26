@@ -77,8 +77,13 @@ put("many", "\u200b" * 262145)
 assert kinds(2, "incomplete", "many") == ["error"]
 put("many", b"\xff" + "\u200b".encode() * 262145)
 assert kinds(2, "incomplete", "many") == ["error"]
+# The budget is per file, even across a break in the encoding.
+put("many", b"\xff".join(["\u200b".encode() * 131073] * 2))
+assert kinds(2, "incomplete", "many") == ["error"]
 put("edge", b"x" * 65535 + "\U000e0100".encode())
 assert doc(1, "review", "edge")["events"][0]["byte"] == 65535
+
+assert b"--strict requires" in call(1, "--strict", "empty").stdout
 
 # Where marks belong, and --strict.
 put("emoji", "\ufeff\u2764\ufe0f\ufe0f")
@@ -87,6 +92,7 @@ assert kinds(1, "review", "--all", "emoji") == ["expected", "expected", "review"
 put("emoji", "\ufeff\u2764\ufe0f")
 assert kinds(0, "accepted", "emoji") == []
 assert kinds(1, "review", "--strict", "emoji") == ["expected"] * 2
+assert b"--strict requires" in call(1, "--strict", "emoji").stdout
 put("space", "\u00a0")
 assert kinds(0, "clean", "space") == []
 assert doc(1, "review", "--wide", "space")["set"] == "wide"
@@ -137,6 +143,9 @@ for name in [b"--help", b'%"\\\x01\t\n\r\x1b\xff?#:,', b"::error file=X::", b"ab
     put("strange", b"\x00\xff")
     os.replace("strange", os.fsdecode(name))
     assert not any(l.startswith(b"::") for l in call(0, "--github", "--files0", data=name + b"\0").stdout.split(b"\n"))
+put("line\nbreak", "\u202e")
+out = call(1, "--github", "line\nbreak").stdout
+assert b"file=line%0Abreak," in out and len(out.splitlines()) == 2
 put("\u6587 file", "\u202e")
 assert "\u6587 file:1:1: ".encode() in call(1, "\u6587 file").stdout
 
