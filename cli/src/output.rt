@@ -1,0 +1,159 @@
+use std::io::{self, BufWriter, Stdout, Write};
+
+#[derive(Copy, Clone)]
+pub enum Format { Text, Json, Sarif, Github }
+
+pub struct Report {
+    format: Format,
+    sink: BufWriter<Stdout>,
+    emitted: bool,
+    pub review: usize,
+    pub expected: usize,
+    pub allowed: usize,
+    pub stale: usize,
+}
+
+pub struct Place {
+    pub line: usize,
+    pub column: usize,
+    pub byte: usize,
+    pub end: usize,
+    pub code: u32,
+}
+
+pub fn path_id(bytes: &[u8]) -> String {
+    let mut path = String::new();
+    for &b in bytes {
+        if b.is_ascii_alphanumeric() || b"/._-".contains(&b) {
+            path.push(b as char);
+        } else {
+            path.push_str(&format!("%{b:02X}"));
+        }
+    }
+    path
+}
+
+// A runner decodes these escapes once. Invalid UTF-8 has no runner file name.
+fn property(bytes: &[u8]) -> Option<String> {
+    let text = std::str::from_utf8(bytes).ok()?;
+    let mut out = String::new();
+    for ch in text.chars() {
+        match ch {
+            '%' => out.push_str("%25"),
+            '\r' => out.push_str("%0D"),
+            '\n' => out.push_str("%0A"),
+            ':' => out.push_str("%3A"),
+            ',' => out.push_str("%2C"),
+            _ if ch.is_control() => return None,
+            _ => out.push(ch),
+        }
+    }
+    Some(out)
+}
+
+fn advice(code: u32) -> &'static str {
+    match code {
+        0x061c | 0x200e | 0x200f | 0x202a..=0x202e | 0x2066..=0x2069 =>
+            "can reorder displayed code. Check logical order and escape the control.",
+        0x180b..=0x180d | 0x180f | 0xfe00..=0xfe0f | 0xe0100..=0xe01ef =>
+            "can carry unseen bytes. Check the base character and remove stray selectors.",
+        0xe0000..=0xe007f => "can hide tag text. Check the full sequence or use visible escapes.",
+        0x115f | 0x1160 | 0x3164 | 0xffa0 | 0x2800 =>
+            "can look blank in a name. Retype the identifier visibly.",
+        0x200b..=0x200d | 0x2060 | 0xfeff =>
+            "can split or join text invisibly. Check spelling and remove unintended marks.",
+        0xa0 | 0x1680 | 0x2000..=0x200a | 0x2028..=0x2029 | 0x202f | 0x205f | 0x3000 =>
+            "can change token spacing. Use an ASCII space or an explicit escape.",
+        _ => "can disappear in a viewer. Check the original bytes and escape if intended.",
+    }
+}
+
+impl Report {
+    pub fn open(format: Format) -> io::Result<Self> {
+        let mut sink = BufWriter::new(io::stdout());
+        match format {
+            Format::Text | Format::Github => (),
+            Format::Json => sink.write_all(b"{\"events\":[")?,
+            Format::Sarif => sink.write_all(b"{\"version\":\"2.1.0\",\"runs\":[{\"tool\":{\"driver\":{\"name\":\"hidden\"}},\"columnKind\":\"unicodeCodePoints\",\"results\":[")?,
+        }
+        Ok(Self { format, sink, emitted: false, review: 0, expected: 0, allowed: 0, stale: 0 })
+    }
+
+    pub fn compact(&self) -> bool {
+        matches!(self.format, Format::Text)
+    }
+
+    // Paths arrive percent encoded. Names are fixed ASCII from the checked table
+    // or local literals. Never interpolate OS diagnostics or source text.
+    pub fn event(&mut self, raw: &[u8], path: &str, kind: &str, name: &str,
+                 place: Option<Place>, digest: &str, repeats: usize) -> io::Result<()> {
+        let mut message = String::from(name);
+        let mut fields = String::new();
+        let mut region = String::new();
+        let mut where_at = String::new();
+        let mut line = 1;
+        if let Some(p) = place {
+            let code = format!("U+{:04X}", p.code);
+            line = p.line;
+            where_at = format!(":{}:{}", line, p.column);
+            message = format!("{} {} - {}", code, name, advice(p.code));
+            if repeats > 1 {
+                message.push_str(&format!(" ({} here, --all for positions)", repeats));
+            }
+            fields = format!(",\"line\":{},\"column\":{},\"byte\":{},\"end\":{},\"code\":\"{}\",\"sha256\":\"{}\"",
+                line, p.column, p.byte, p.end, code, digest);
+            region = format!(",\"region\":{{\"startLine\":{},\"startColumn\":{},\"byteOffset\":{},\"byteLength\":{}}}",
+                line, p.column, p.byte, p.end - p.byte);
+        }
+
+        let level = match kind {
+            "error" => "error",
+            "review" | "stale" | "binary" => "warning",
+            _ => "note",
+        };
+        match self.format {
+            Format::Text => return writeln!(self.sink, "{}{}  {}  {}", path, where_at, kind, message),
+            Format::Github => {
+                if level != "note" {
+                    if let Some(file) = property(raw) {
+                        return writeln!(self.sink, "::{} file={},line={}::{}", level, file, line, message);
+                    }
+                }
+                return writeln!(self.sink, "{}{}  {}  {}", path, where_at, kind, message);
+            }
+            Format::Json | Format::Sarif => (),
+        }
+        if self.emitted { self.sink.write_all(b",")?; }
+        self.emitted = true;
+        let event = format!("{{\"path\":\"{}\",\"kind\":\"{}\",\"name\":\"{}\"{}}}", path, kind, name, fields);
+        if matches!(self.format, Format::Json) {
+            return self.sink.write_all(event.as_bytes());
+        }
+
+        let uri = if path.starts_with('/') { format!("file://{}", path) } else { path.to_string() };
+        write!(self.sink, "{{\"ruleId\":\"{}\",\"level\":\"{}\",\"message\":{{\"text\":\"{}\"}},", kind, level, message)?;
+        write!(self.sink, "\"locations\":[{{\"physicalLocation\":{{\"artifactLocation\":{{\"uri\":\"{}\"}}{}}}}}],\"properties\":{}}}",
+            uri, region, event)
+    }
+
+    pub fn finish(&mut self, entries: &[hidden::Entry], wide: bool, state: u8) -> io::Result<()> {
+        let (clear, accepted, flagged, binary, errors) = hidden::totals(entries);
+        let text = clear + accepted + flagged;
+        let profile = if wide { "wide" } else { "dicp" };
+        let status = match state {
+            0 => "clean", 1 => "review", 2 => "incomplete", 3 => "scoped", _ => "accepted",
+        };
+        let counts = format!("{{\"text\":{},\"review_files\":{},\"binary\":{},\"errors\":{},\"review\":{},\"expected\":{},\"allowed\":{},\"stale\":{},\"ignored\":0}}",
+            text, flagged, binary, errors, self.review, self.expected, self.allowed, self.stale);
+        let summary = format!("\"profile\":\"{}\",\"status\":\"{}\",\"counts\":{}", profile, status, counts);
+        match self.format {
+            Format::Text | Format::Github => {
+                writeln!(self.sink, "{} ({})  {} text, {} to review in {} files, {} expected, {} allowed, {} binary, {} errors, {} stale",
+                    status, profile, text, self.review, flagged, self.expected, self.allowed, binary, errors, self.stale)?;
+            }
+            Format::Json => writeln!(self.sink, "],{}}}", summary)?,
+            Format::Sarif => writeln!(self.sink, "],\"properties\":{{{}}}}}]}}", summary)?,
+        }
+        self.sink.flush()
+    }
+}

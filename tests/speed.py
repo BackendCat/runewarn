@@ -18,6 +18,6 @@ for name, line in [
         start = time.perf_counter()
         text = subprocess.check_output([exe, "--strict", path], timeout=15)
         times.append(time.perf_counter() - start)
-        assert text.startswith(b"clean (wide)")
+        assert text.startswith(b"clean (dicp)")
     print(name, path.stat().st_size, "median", round(statistics.median(times), 3),
           "seconds", [round(t, 3) for t in times])

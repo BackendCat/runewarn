@@ -1,0 +1,254 @@
+#![dialect(Rust)]
+#![targets("x86_64-linux")]
+
+mod approvals;
+mod context;
+mod input;
+mod output;
+mod unicode;
+
+use approvals::Approval;
+use context::Tables;
+use output::{Format, Place, Report, path_id};
+use std::collections::HashMap;
+use std::ffi::OsString;
+use std::fs;
+use std::io::{self, Read, Write};
+use std::path::PathBuf;
+use std::process::exit;
+
+const LIMIT: usize = 262144;
+const HELP: &str = "\
+hidden [OPTIONS] [--] PATH...
+git ls-files -z | hidden --files0 [OPTIONS]
+
+Review invisible characters in UTF-8 text. Directories include dotfiles.
+  --wide         add non-ASCII spacing, C1, braille blank and noncharacters
+  --dicp         default Unicode Default_Ignorable_Code_Point set
+  --all          list every position including expected and approved marks
+  --strict       fail on any hit, binary or empty scope
+  --files0       read NUL-terminated file names from stdin, no directories
+  --allow FILE   trusted approvals as JSON lines
+  --skip-binary  accept named NUL exclusions for trusted scope
+  --json | --sarif | --github  machine report or workflow annotations
+Exit 0 passes policy, 1 needs review, 2 means incomplete or invalid input.
+";
+
+struct Options {
+    format: Format,
+    strict: bool,
+    all: bool,
+    wide: bool,
+    files0: bool,
+    skip: bool,
+    paths: Vec<PathBuf>,
+    approvals: Vec<Approval>,
+}
+
+fn say(text: &str) {
+    let mut out = io::stdout();
+    let written = out.write_all(text.as_bytes()).is_ok() && out.flush().is_ok();
+    exit(hidden::exit_code(0, written) as i32);
+}
+
+fn options() -> Result<Options, &'static str> {
+    let mut opts = Options {
+        format: Format::Text, strict: false, all: false, wide: false, files0: false,
+        skip: false, paths: Vec::new(), approvals: Vec::new(),
+    };
+    let mut args = std::env::args_os().skip(1);
+    let mut literal = false;
+    let mut allow = false;
+    while let Some(arg) = args.next() {
+        let word = arg.as_os_str().as_bytes();
+        if literal || !word.starts_with(b"-") {
+            opts.paths.push(PathBuf::from(arg));
+            continue;
+        }
+        match word {
+            b"--" => literal = true,
+            b"--help" | b"-h" => say(HELP),
+            b"--version" => say("hidden 0.1.0\n"),
+            b"--json" if matches!(opts.format, Format::Text) => opts.format = Format::Json,
+            b"--sarif" if matches!(opts.format, Format::Text) => opts.format = Format::Sarif,
+            b"--github" if matches!(opts.format, Format::Text) => opts.format = Format::Github,
+            b"--wide" => opts.wide = true,
+            b"--dicp" => opts.wide = false,
+            b"--skip-binary" => opts.skip = true,
+            b"--files0" => opts.files0 = true,
+            b"--all" => opts.all = true,
+            b"--strict" => {
+                opts.strict = true;
+                opts.all = true;
+            }
+            b"--allow" if !allow => {
+                allow = true;
+                let path = PathBuf::from(args.next().ok_or("missing approval file")?);
+                opts.approvals = approvals::load(&path).ok_or("unreadable, invalid or duplicate approval")?;
+            }
+            _ => return Err("bad option, see --help"),
+        }
+    }
+    if opts.files0 != opts.paths.is_empty() { return Err("use paths or --files0, see --help"); }
+    if opts.files0 {
+        let mut names = Vec::new();
+        io::stdin().read_to_end(&mut names).map_err(|_| "cannot read file list")?;
+        let mut start = 0;
+        for i in 0..names.len() {
+            if names[i] == 0 {
+                if i == start { return Err("empty file name"); }
+                opts.paths.push(PathBuf::from(OsString::from_vec(names[start..i].to_vec())));
+                start = i + 1;
+            }
+        }
+        if start != names.len() { return Err("unterminated file name"); }
+    }
+    Ok(opts)
+}
+
+struct Review {
+    opts: Options,
+    tables: Tables,
+    report: Report,
+    entries: Vec<hidden::Entry>,
+}
+
+fn main() {
+    let opts = match options() {
+        Ok(opts) => opts,
+        Err(message) => {
+            let _ = writeln!(io::stderr(), "hidden: {}", message);
+            exit(2);
+        }
+    };
+    exit(run(opts).unwrap_or(2) as i32);
+}
+
+fn run(mut opts: Options) -> io::Result<u8> {
+    let mut paths = std::mem::take(&mut opts.paths);
+    paths.reverse();
+    let report = Report::open(opts.format)?;
+    let mut review = Review { opts, tables: Tables::load(), report, entries: Vec::new() };
+    while let Some(path) = paths.pop() {
+        match fs::symlink_metadata(&path) {
+            Ok(info) if info.is_dir() && !review.opts.files0 => review.directory(&path, &mut paths)?,
+            Ok(info) if info.is_file() => review.file(&path)?,
+            Ok(_) => review.error(&path, "expected regular file, check links and special files")?,
+            Err(_) => review.error(&path, "cannot stat path, check spelling and access")?,
+        }
+    }
+    for item in &review.opts.approvals {
+        if !item.used {
+            review.report.stale += 1;
+            review.report.event(&[], &item.path, "stale", "unmatched approval, review the file again", None, "", 1)?;
+        }
+    }
+    let state = hidden::status(&review.entries, review.opts.strict, review.opts.skip, review.report.stale != 0);
+    let written = review.report.finish(&review.entries, review.opts.wide, state).is_ok();
+    Ok(hidden::exit_code(state, written))
+}
+
+impl Review {
+    fn error(&mut self, path: &PathBuf, message: &str) -> io::Result<()> {
+        let raw = path.as_os_str().as_bytes();
+        self.entries.push((raw.to_vec(), 0, 0, 1, hidden::ERROR));
+        self.report.event(raw, &path_id(raw), "error", message, None, "", 1)
+    }
+
+    fn directory(&mut self, dir: &PathBuf, paths: &mut Vec<PathBuf>) -> io::Result<()> {
+        let children = match fs::read_dir(dir) {
+            Ok(children) => children,
+            Err(_) => return self.error(dir, "cannot list directory"),
+        };
+        let mut names = Vec::new();
+        for child in children {
+            match child {
+                Ok(entry) => names.push(entry.path().as_os_str().as_bytes().to_vec()),
+                Err(_) => self.error(dir, "cannot read directory entry")?,
+            }
+        }
+        names.sort();
+        while let Some(name) = names.pop() {
+            paths.push(PathBuf::from(OsString::from_vec(name)));
+        }
+        Ok(())
+    }
+
+    fn file(&mut self, path: &PathBuf) -> io::Result<()> {
+        let input = match input::read(path) {
+            Ok(input) => input,
+            Err(message) => return self.error(path, message),
+        };
+        let raw = path.as_os_str().as_bytes();
+        let bytes = input.bytes.as_slice();
+        let kind = if bytes.contains(&0) {
+            self.report.event(raw, &path_id(raw), "binary", "NUL byte, verify file type", None, "", 1)?;
+            hidden::BINARY
+        } else {
+            match hidden::scan(bytes, input.declared, LIMIT, self.opts.wide) {
+                None => {
+                    let message = match std::str::from_utf8(bytes) {
+                        Err(e) => format!("invalid UTF-8 at byte {}", e.valid_up_to()),
+                        Ok(_) => format!("more than {} findings", LIMIT),
+                    };
+                    self.report.event(raw, &path_id(raw), "error", &message, None, "", 1)?;
+                    hidden::ERROR
+                }
+                Some(hits) if hits.is_empty() => hidden::CLEAR,
+                Some(hits) => self.findings(raw, std::str::from_utf8(bytes).unwrap(), &hits)?,
+            }
+        };
+        self.entries.push((raw.to_vec(), input.declared, bytes.len(), input.last, kind));
+        Ok(())
+    }
+
+    fn findings(&mut self, raw: &[u8], text: &str, hits: &[(usize, usize, u32)]) -> io::Result<u8> {
+        let path = path_id(raw);
+        let digest = approvals::digest(text.as_bytes());
+        let mut cursor = 0;
+        let mut line = 1;
+        let mut column = 1;
+        let mut outcome = hidden::ACCEPTED;
+        let mut groups: HashMap<u32, usize> = HashMap::new();
+        let mut examples: Vec<(Place, usize)> = Vec::new();
+        for &(byte, end, code) in hits {
+            for ch in text[cursor..byte].chars() {
+                if ch == '\n' {
+                    line += 1;
+                    column = 1;
+                } else {
+                    column += 1;
+                }
+            }
+            cursor = byte;
+            let kind = if self.tables.expected(text, byte, end, code) {
+                self.report.expected += 1;
+                "expected"
+            } else if approvals::allowed(&mut self.opts.approvals, &path, &digest, byte, end) {
+                self.report.allowed += 1;
+                "allowed"
+            } else {
+                self.report.review += 1;
+                outcome = hidden::REVIEW;
+                "review"
+            };
+            if !self.opts.all && kind != "review" { continue; }
+            let place = Place { line, column, byte, end, code };
+            if !self.opts.all && self.report.compact() {
+                if let Some(&index) = groups.get(&code) {
+                    examples[index].1 += 1;
+                } else {
+                    groups.insert(code, examples.len());
+                    examples.push((place, 1));
+                }
+            } else {
+                self.report.event(raw, &path, kind, self.tables.name(code), Some(place), &digest, 1)?;
+            }
+        }
+        for (place, count) in examples {
+            let name = self.tables.name(place.code);
+            self.report.event(raw, &path, "review", name, Some(place), &digest, count)?;
+        }
+        Ok(outcome)
+    }
+}

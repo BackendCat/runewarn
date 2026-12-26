@@ -13,7 +13,7 @@ os.chdir(sys.argv[2])
 
 
 def run(code, *args, fmt="--json"):
-    proc = subprocess.run([exe, fmt, *args], capture_output=True, timeout=15)
+    proc = subprocess.run([exe, fmt, "--wide", *args], capture_output=True, timeout=15)
     assert proc.returncode == code, (args, proc.returncode, proc.stderr, proc.stdout[:300])
     assert proc.stdout.isascii()
     return json.loads(proc.stdout)
@@ -96,10 +96,6 @@ Path("tree/skip").mkdir()
 for path in ("tree/a.tmp", "tree/sub/keep.tmp", "tree/skip/a"):
     put(path, "\u202e")
 assert len(status(1, "review", "tree")) == 3
-events = status(1, "review", "--gitignore", "tree")
-assert [e["path"] for e in events if e["kind"] == "review"] == ["tree/sub/keep.tmp"]
-assert sum(e["kind"] == "ignored" for e in events) == 2
-assert status(1, "review", "--gitignore", "tree/a.tmp")[0]["kind"] == "review"
 name = os.fsdecode(b"%\xff\n\x1b")
 put(name, "\u202e")
 assert status(1, "review", name)[0]["path"] == "%25%FF%0A%1B"
@@ -107,4 +103,41 @@ proc = subprocess.run([exe, name], capture_output=True, timeout=5)
 assert b"%25%FF%0A%1B:1:1" in proc.stdout and b"\x1b" not in proc.stdout
 with open("/dev/full", "wb") as sink:
     assert subprocess.run([exe, "plain"], stdout=sink, stderr=subprocess.PIPE, timeout=5).returncode == 2
+
+def manifest(code, names, fmt="--json"):
+    proc = subprocess.run([exe, "--files0", fmt], input=names, capture_output=True, timeout=10)
+    assert proc.returncode == code, (proc.returncode, proc.stderr, proc.stdout[:250])
+    if proc.stdout:
+        return json.loads(proc.stdout)
+    assert code == 2
+
+
+assert manifest(0, b"")["status"] == "scoped"
+assert manifest(0, b"space\0")["status"] == "clean"
+assert manifest(0, b"plain\0plain\0")["counts"]["text"] == 2
+assert manifest(2, b"tree\0")["counts"]["errors"] == 1
+assert manifest(2, b"plain\0missing\0binary\0plain\0")["status"] == "incomplete"
+for names in [b"plain", b"plain\0\0", b"\0"]:
+    assert manifest(2, names) is None
+
+from urllib.parse import unquote_to_bytes
+
+for raw in [b'--help', b'%"\\\x01\t\n\r\x1b\xff?#:,', b'::warning file=X::', b'abc\xe2\x80\xae', b' #[]@']:
+    put(os.fsdecode(raw), "\n\u202e")
+    event, = manifest(1, raw + b"\0")["events"]
+    assert unquote_to_bytes(event["path"]) == raw
+    sarif, = manifest(1, raw + b"\0", "--sarif")["runs"]
+    result, = sarif["results"]
+    place = result["locations"][0]["physicalLocation"]
+    assert unquote_to_bytes(place["artifactLocation"]["uri"]) == raw
+    assert result["properties"] == event and place["region"]["startLine"] == 2
+
+for cp in [0x202e, 0xe0100, 0xfe00, 0xe007f, 0x3164, 0xffa0, 0x200b, 0x200c, 0x200d]:
+    put("source", "name" + chr(cp) + "more")
+    hit, = manifest(1, b"source\0")["events"]
+    assert hit["code"] == f"U+{cp:04X}" and hit["kind"] == "review"
+put("source", "x\u202e" * 500)
+lines = subprocess.run([exe, "source"], capture_output=True, timeout=5).stdout.splitlines()
+assert len(lines) == 2 and b"500 here" in lines[0]
+assert len(manifest(1, b"source\0")["events"]) == 500
 print("CLI checks passed")
