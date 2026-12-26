@@ -142,6 +142,33 @@ git("mv", f"o{M}ld", f"p{M}ld")
 assert "p%E2%80%AEld: in its name: U+202E" in run(1, script)
 git("reset", "-q", "--hard")
 
+# Run from a subfolder with personal diff settings, also in a hook's environment.
+repository_root = Path.cwd()
+Path("sub").mkdir(exist_ok=True)
+Path("sub/local").write_text("plain")
+Path("cafe\u0301").write_text("plain\n")
+base = commit()
+Path("cafe\u0301").write_text(f"marked{M}\n")
+git("add", "-A")
+(root / "order").write_text("sub/*\n")
+settings = {"diff.relative": "true", "diff.mnemonicPrefix": "true", "diff.renames": "false",
+            "diff.orderFile": str(root / "order"), "diff.ignoreSubmodules": "all", "core.quotePath": "false"}
+for key, value in settings.items():
+    git("config", key, value)
+hook_env = dict(GIT_DIR=str(repository_root / ".git"), GIT_WORK_TREE=str(repository_root))
+os.chdir("sub")
+assert "U+202E" in run(1, script, **hook_env)
+assert "U+202E" in run(1, script, "--", "../cafe\u0301")
+assert "0 files" in run(0, script, "--", ".")
+os.chdir("..")
+tip = commit()
+os.chdir("sub")
+assert "U+202E" in run(1, script, base, tip, **hook_env)
+assert "U+202E" in run(1, script, base, tip, "--", ":(top)cafe*")
+os.chdir("..")
+for key in settings:
+    git("config", "--unset", key)
+
 # Git's own trees can be damaged: the same path twice, or one path that is a file and a folder.
 plain = run(0, "sh", "-c", "printf fine | git hash-object -w --stdin").strip()
 marked = run(0, "sh", "-c", f"printf 'a{M}' | git hash-object -w --stdin").strip()

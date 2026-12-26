@@ -86,7 +86,7 @@ while IFS= read -r -d '' meta; do
             } || fail 'git cannot read the previous version'
         fi
         # The two versions are compared by their numbers, so that .gitattributes can't call one binary.
-        git diff --text -U0 --inter-hunk-context=0 --no-color --no-ext-diff --no-textconv "$old" "$new" >|"$tmp/diff" ||
+        git diff --no-relative --text -U0 --inter-hunk-context=0 --no-color --no-ext-diff --no-textconv "$old" "$new" >|"$tmp/diff" ||
             fail 'git cannot compare two versions of a file'
         lines=$(awk '/^@@ /{ split(substr($3, 2), at, ","); n = (at[2] == "") ? 1 : at[2];
             if (n > 0) { printf "%s%d-%d", sep, at[1], at[1] + n - 1; sep = "," } }' "$tmp/diff")
