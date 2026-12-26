@@ -46,20 +46,24 @@ fn property(bytes: &[u8]) -> Option<String> {
     Some(out)
 }
 
+fn files(n: usize) -> &'static str {
+    if n == 1 { "file" } else { "files" }
+}
+
 fn advice(code: u32) -> &'static str {
     match code {
         0x061c | 0x200e | 0x200f | 0x202a..=0x202e | 0x2066..=0x2069 =>
-            "can reorder displayed code. Check logical order and escape the control.",
+            "can reorder code. Check logical order and escape the control.",
         0x180b..=0x180d | 0x180f | 0xfe00..=0xfe0f | 0xe0100..=0xe01ef =>
-            "can carry unseen bytes. Check the base character and remove stray selectors.",
-        0xe0000..=0xe007f => "can hide tag text. Check the full sequence or use visible escapes.",
+            "can hide bytes. Remove stray selectors.",
+        0xe0000..=0xe007f => "can hide text. Check the sequence or use escapes.",
         0x115f | 0x1160 | 0x3164 | 0xffa0 | 0x2800 =>
-            "can look blank in a name. Retype the identifier visibly.",
+            "can look blank. Retype the identifier.",
         0x200b..=0x200d | 0x2060 | 0xfeff =>
-            "can split or join text invisibly. Check spelling and remove unintended marks.",
+            "can change spelling invisibly. Remove stray marks.",
         0xa0 | 0x1680 | 0x2000..=0x200a | 0x2028..=0x2029 | 0x202f | 0x205f | 0x3000 =>
-            "can change token spacing. Use an ASCII space or an explicit escape.",
-        _ => "can disappear in a viewer. Check the original bytes and escape if intended.",
+            "can change spacing. Use ASCII space or an escape.",
+        _ => "can disappear. Check bytes and escape if intended.",
     }
 }
 
@@ -155,10 +159,11 @@ impl Report {
         match self.format {
             Format::Text | Format::Github => {
                 if self.omitted > 0 {
-                    writeln!(self.sink, "{} more binary files. Use --all for paths.", self.omitted)?;
+                    writeln!(self.sink, "{} more binary {}. Use --all for paths.", self.omitted, files(self.omitted))?;
                 }
-                writeln!(self.sink, "{} ({})  {} text, {} to review in {} files, {} expected, {} allowed, {} binary, {} errors, {} stale",
-                    status, profile, text, self.review, flagged, self.expected, self.allowed, binary, errors, self.stale)?;
+                let error = if errors == 1 { "error" } else { "errors" };
+                writeln!(self.sink, "{} ({})  {} text, {} to review in {} {}, {} expected, {} allowed, {} binary, {} {}, {} stale",
+                    status, profile, text, self.review, flagged, files(flagged), self.expected, self.allowed, binary, errors, error, self.stale)?;
             }
             Format::Json => writeln!(self.sink, "],{}}}", summary)?,
             Format::Sarif => writeln!(self.sink, "],\"properties\":{{{}}}}}]}}", summary)?,

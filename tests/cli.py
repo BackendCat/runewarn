@@ -155,4 +155,12 @@ for flags, length in [([], 5), (["--all"], 16)]:
     assert out.returncode == 1 and len(out.stdout.splitlines()) == length
     assert b"15 binary" in out.stdout and (b"12 more" in out.stdout) == (length == 5)
 assert len(manifest(1, b"binary\0" * 15)["events"]) == 15
+marks = [0xe0100, 0x202e, 0x2066, 0xe0061, 0x3164, 0x200b, 0x200c, 0x200d, 0xfeff]
+put("sample.js", "".join("let a" + chr(c) + "b = 1\n" for c in marks))
+example = subprocess.run([exe, "sample.js"], capture_output=True, timeout=5)
+lines = example.stdout.splitlines()
+assert example.returncode == 1 and len(lines) == 10
+for line, (i, c) in zip(lines, enumerate(marks, 1)):
+    assert line.startswith(f"sample.js:{i}:6  review  U+{c:04X} ".encode())
+assert b"9 to review in 1 file," in lines[-1]
 print("CLI checks passed")
