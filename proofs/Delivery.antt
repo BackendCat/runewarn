@@ -1,4 +1,4 @@
-from Rattle.hidden.specs.Delivery use Entry, Finished, Partition, bucket, tally
+from Rattle.hidden.specs.Delivery use Entry, Finished, Partition, bucket, tally, paths
 from RattleGenerated.Prelude use List, [], refl, length, ℕ, ◌+◌, ◌∷◌, ◌≡◌, ◌≤◌
 
 pub partition : (es : List Entry) → Partition es
@@ -10,3 +10,7 @@ finished [] _ = tt
 finished (e ∷ es) full =
     let all : Partition es = partition es in
     (grind, grind, grind, finished es (grind all))
+
+pub paths_length : (es : List Entry) → length (paths es) ≡ length es
+paths_length [] = refl
+paths_length (e ∷ es) = grind (paths_length es)

@@ -27,6 +27,9 @@ changes = [
     ("probe = [0u8; 1]", "probe = [0u8; 0]"),
     ("!same_path(name, &entry.0)", "!same_path(name, name)"),
     ("pending.next().is_none()", "true"),
+    ("if !accounted(names, entries)", "if accounted(names, entries)"),
+    ("b == b'_'", "b == b'_' || b == 34"),
+    ("out.push(hex(b / 16))", "out.push(hex(b))"),
 ]
 
 root = Path(__file__).resolve().parents[1]

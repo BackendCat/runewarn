@@ -281,7 +281,7 @@ pub fn totals(entries: &[Entry]) -> (usize, usize, usize, usize, usize)
 }
 
 // 0 clean, 1 review, 2 incomplete, 3 scoped, 4 accepted.
-pub fn status(entries: &[Entry], strict: bool, skip: bool, stale: bool) -> u8
+fn status(entries: &[Entry], strict: bool, skip: bool, stale: bool) -> u8
     ensures {
         result ≡ specs.policy (length entries.now) (specs.tally 0 entries.now)
             (specs.tally 2 entries.now) (specs.tally 3 entries.now) (specs.tally 4 entries.now) strict skip stale
@@ -373,4 +373,20 @@ pub fn escape(path: &[u8]) -> Vec<u8>
         }
     }
     out
+}
+
+pub fn checked_status(names: &[Vec<u8>], entries: &[Entry], strict: bool, skip: bool, stale: bool) -> Option<u8>
+    ensures { (result ≡ None) ↔ (names.now ≡ specs.paths entries.now → ⊥) }
+    ensures summary {
+        (state : ℕ) → result ≡ Some state →
+            (names.now ≡ specs.paths entries.now)
+            × (specs.tally 0 entries.now + specs.tally 1 entries.now + specs.tally 2 entries.now
+                + specs.tally 3 entries.now + specs.tally 4 entries.now ≡ length names.now)
+            × (state ≡ specs.policy (length names.now) (specs.tally 0 entries.now)
+                (specs.tally 2 entries.now) (specs.tally 3 entries.now) (specs.tally 4 entries.now) strict skip stale)
+            × (state ≡ 0 → (0 < length names.now) × specs.Finished entries.now)
+    }
+{
+    if !accounted(names, entries) { return None; }
+    Some(status(entries, strict, skip, stale))
 }

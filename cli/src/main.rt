@@ -143,17 +143,17 @@ fn run(mut opts: Options) -> io::Result<u8> {
             Err(_) => review.error(&path, "cannot stat path, check spelling and access")?,
         }
     }
-    if !hidden::accounted(&review.delivered, &review.entries) {
-        let _ = writeln!(io::stderr(), "hidden: results do not match delivered paths");
-        return Ok(2);
-    }
     for item in &review.opts.approvals {
         if !item.used {
             review.report.stale += 1;
             review.report.event(&[], &item.path, "stale", "unmatched approval, review the file again", None, "", 1)?;
         }
     }
-    let state = hidden::status(&review.entries, review.opts.strict, review.opts.skip, review.report.stale != 0);
+    let Some(state) = hidden::checked_status(&review.delivered, &review.entries, review.opts.strict,
+                                              review.opts.skip, review.report.stale != 0) else {
+        let _ = writeln!(io::stderr(), "hidden: results do not match delivered paths");
+        return Ok(2);
+    };
     let written = review.report.finish(&review.entries, review.opts.wide, state).is_ok();
     Ok(hidden::exit_code(state, written))
 }

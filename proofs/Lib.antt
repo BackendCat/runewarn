@@ -3,7 +3,7 @@ mod proofs ⦃this_target : ThisTarget⦄ where
 pub mod Coverage
 pub mod Neighbors
 pub mod Delivery
-from Rattle.hidden.crate.proofs.Delivery use partition, finished
+from Rattle.hidden.crate.proofs.Delivery use partition, finished, paths_length
 
 from Rattle.hidden.specs use JsonText, escaped, literal, marked
 
@@ -25,7 +25,7 @@ from native.List use lengths
 from std.List use append-nil, append_assoc
 from std.Path use ap, sym, ◌∙◌
 
-pub ruleset default_tactic = (with_lists, append-nil, append_assoc, partition, finished)
+pub ruleset default_tactic = (with_lists, append-nil, append_assoc, partition, finished, paths_length)
 
 pub marked-returns {𝓁} : marked-returns-goal {𝓁}
 unfolding marked
