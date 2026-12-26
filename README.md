@@ -23,7 +23,8 @@ changes to the files. See [Build and test](#build-and-test) below.
     review (dicp)  1 text, 9 to review in 1 file, 0 expected, 0 allowed, 0 binary, 0 errors, 0 stale
 
 The text view shows one location per character per file, with a count
-when it repeats. It shows up to three example binary paths. Use --all
+when it repeats. Advice appears once per review character. The text
+view shows up to three example binary paths. Use --all
 for every position and binary path. JSON and SARIF list every review
 position and binary path even without --all.
 

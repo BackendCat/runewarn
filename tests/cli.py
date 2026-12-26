@@ -147,8 +147,11 @@ for cp in [0x202e, 0xe0100, 0xfe00, 0xe007f, 0x3164, 0xffa0, 0x200b, 0x200c, 0x2
     assert hit["code"] == f"U+{cp:04X}" and hit["kind"] == "review"
 put("source", "x\u202e" * 500)
 lines = subprocess.run([exe, "source"], capture_output=True, timeout=5).stdout.splitlines()
-assert len(lines) == 2 and b"500 here" in lines[0]
+assert len(lines) == 2 and b"(x500)" in lines[0] and b"--all" in lines[1]
 assert len(manifest(1, b"source\0")["events"]) == 500
+out = subprocess.run([exe, "source", "source"], capture_output=True, timeout=5)
+assert out.returncode == 1 and out.stdout.count(b"can reorder") == 1
+assert out.stdout.count(b"U+202E RIGHT-TO-LEFT OVERRIDE") == 2
 paths = ["binary"] * 15
 for flags, length in [([], 5), (["--all"], 16)]:
     out = subprocess.run([exe, *flags, *paths], timeout=5, capture_output=True)

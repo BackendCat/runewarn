@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::io::{self, BufWriter, Stdout, Write};
 
 #[derive(Copy, Clone)]
@@ -9,6 +10,8 @@ pub struct Report {
     emitted: bool,
     omitted: usize,
     samples: usize,
+    explained: HashSet<u32>,
+    grouped: bool,
     pub review: usize,
     pub expected: usize,
     pub allowed: usize,
@@ -75,7 +78,8 @@ impl Report {
             Format::Json => sink.write_all(b"{\"events\":[")?,
             Format::Sarif => sink.write_all(b"{\"version\":\"2.1.0\",\"runs\":[{\"tool\":{\"driver\":{\"name\":\"hidden\"}},\"columnKind\":\"unicodeCodePoints\",\"results\":[")?,
         }
-        Ok(Self { format, sink, emitted: false, omitted: 0, samples: 0, review: 0, expected: 0, allowed: 0, stale: 0 })
+        Ok(Self { format, sink, emitted: false, omitted: 0, samples: 0,
+            explained: HashSet::new(), grouped: false, review: 0, expected: 0, allowed: 0, stale: 0 })
     }
 
     pub fn compact(&self) -> bool {
@@ -106,9 +110,14 @@ impl Report {
             let code = format!("U+{:04X}", p.code);
             line = p.line;
             where_at = format!(":{}:{}", line, p.column);
-            message = format!("{} {} - {}", code, name, advice(p.code));
+            message = if self.compact() && kind == "review" && !self.explained.insert(p.code) {
+                format!("{} {}", code, name)
+            } else {
+                format!("{} {} - {}", code, name, advice(p.code))
+            };
             if repeats > 1 {
-                message.push_str(&format!(" ({} here, --all for positions)", repeats));
+                self.grouped = true;
+                message.push_str(&format!(" (x{})", repeats));
             }
             fields = format!(",\"line\":{},\"column\":{},\"byte\":{},\"end\":{},\"code\":\"{}\",\"sha256\":\"{}\"",
                 line, p.column, p.byte, p.end, code, digest);
@@ -161,9 +170,10 @@ impl Report {
                 if self.omitted > 0 {
                     writeln!(self.sink, "{} more binary {}. Use --all for paths.", self.omitted, files(self.omitted))?;
                 }
+                let hint = if self.grouped { ". Use --all for positions." } else { "" };
                 let error = if errors == 1 { "error" } else { "errors" };
-                writeln!(self.sink, "{} ({})  {} text, {} to review in {} {}, {} expected, {} allowed, {} binary, {} {}, {} stale",
-                    status, profile, text, self.review, flagged, files(flagged), self.expected, self.allowed, binary, errors, error, self.stale)?;
+                writeln!(self.sink, "{} ({})  {} text, {} to review in {} {}, {} expected, {} allowed, {} binary, {} {}, {} stale{}",
+                    status, profile, text, self.review, flagged, files(flagged), self.expected, self.allowed, binary, errors, error, self.stale, hint)?;
             }
             Format::Json => writeln!(self.sink, "],{}}}", summary)?,
             Format::Sarif => writeln!(self.sink, "],\"properties\":{{{}}}}}]}}", summary)?,
