@@ -16,10 +16,20 @@ import sys
 import tarfile
 import threading
 
+import yaml
+
 root = Path(sys.argv[2]).resolve()
 root.mkdir()
 here = root / "runewarn"
 shutil.copytree(Path(__file__).resolve().parents[1], here, ignore=shutil.ignore_patterns(".cache", ".git", ".scratch", "bazel-*", "LEAD-NOTE.md"))
+# The GitHub runner supplies these inputs to a single Bash step.
+action_file = yaml.safe_load((here / "action.yml").read_text())
+assert action_file["inputs"]["token"]["default"] == "${{ github.token }}"
+assert action_file["inputs"]["exclude"]["default"] == ""
+assert action_file["runs"]["using"] == "composite"
+step, = action_file["runs"]["steps"]
+assert step["shell"] == "bash" and step["run"] == '"$GITHUB_ACTION_PATH/scripts/action.sh"'
+assert step["env"] == {"RUNEWARN_EXCLUDE": "${{ inputs.exclude }}", "RUNEWARN_TOKEN": "${{ inputs.token }}"}
 exe = Path(sys.argv[1]).resolve()
 version = subprocess.check_output([exe, "--version"], text=True).strip().split()[1]
 name = f"runewarn-{version}-linux-x86_64"
@@ -109,7 +119,7 @@ def action(status, event="pull_request_target", a=None, b=None, **more):
     end = {"base": {"sha": a or base}, "head": {"sha": b or head}}
     body = {"pull_request": end, "merge_group": {"base_sha": a or base, "head_sha": b or head}}
     (root / "event.json").write_text(json.dumps(body))
-    out = run(status, "bash", "-c", '"$GITHUB_ACTION_PATH/scripts/action.sh"', GITHUB_ACTION_PATH=str(here), GITHUB_EVENT_NAME=event,
+    out = run(status, step["shell"], "-e", "-o", "pipefail", "-c", step["run"], GITHUB_ACTION_PATH=str(here), GITHUB_EVENT_NAME=event,
               GITHUB_EVENT_PATH=str(root / "event.json"), GITHUB_REPOSITORY="owner/project", GITHUB_SERVER_URL=f"file://{root}/hub",
               GITHUB_API_URL=address + "/api", RUNNER_TEMP=str(root / "temp"), RUNEWARN_TOKEN="made-up", **more)
     assert not list((root / "temp").iterdir())

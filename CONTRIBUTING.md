@@ -47,7 +47,7 @@ file, sha256sum and ripgrep with PCRE2. Keep the virtual environment under
 `.cache` or outside the checkout. In the project root after building, run
 
 ```sh
-python3 -m pip install pre-commit 'jsonschema[format]'
+python3 -m pip install pre-commit PyYAML 'jsonschema[format]'
 python3 -I tools/tables.py .cache/ucd
 python3 -I tools/tables.py .cache/ucd .cache/unicode.rt
 cmp cli/src/unicode.rt .cache/unicode.rt

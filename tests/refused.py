@@ -67,6 +67,7 @@ PROGRAM = [
     ("input.rt", "declared > MAX_BYTES", "declared > MAX_BYTES + 1"),
 ]
 SCRIPTS = [
+    ("action.yml", "RUNEWARN_EXCLUDE:", "RUNEWARN_EXCLUDES:"),
     ("runewarn-git", "range=(--cached)", "range=(HEAD)"),
     ("runewarn-git", "git diff --text -U0", "git diff --text -U1"),
     ("runewarn-git", "--inter-hunk-context=0 ", ""),
@@ -123,7 +124,7 @@ def main():
     elif what == "scripts":
         for file, old, new in SCRIPTS:
             with TemporaryDirectory(dir=folder) as work:
-                plant(Path(work) / "copy", "scripts/" + file, old, new)
+                plant(Path(work) / "copy", file if file == "action.yml" else "scripts/" + file, old, new)
                 found = []
                 for test in ("git.py", "action.py"):
                     p = subprocess.run([sys.executable, "-I", Path(work) / "copy/tests" / test, sys.argv[3], Path(work) / test], capture_output=True, text=True)
