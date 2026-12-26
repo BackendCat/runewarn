@@ -118,6 +118,12 @@ the checksum is copied from it.
    git push origin main "v$version"
    ```
 
+   The tag starts a separate comparison for the optional archives.
+   It checks the pin and the attestation of the existing draft.
+   To include those archives, leave the draft open until they arrive.
+   You can publish the proved file alone. A failed comparison leaves
+   the pin, the Action and the hook unchanged.
+
 4. Publish, then fetch it as a stranger does.
 
    ```sh
