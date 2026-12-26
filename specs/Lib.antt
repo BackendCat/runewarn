@@ -1,3 +1,4 @@
+from std.Path use refl
 pub mod Delivery
 pub from Rattle.runewarn.specs.Delivery use bucket, tally, Finished, Partition, policy, ReadThrough, paths
 pub mod Neighbors
@@ -94,3 +95,8 @@ escaped (b ∷ rest) = cond (literal b) [ b ] [ 37, hex (b / 16), hex b ] ++ esc
 abbrev pub JsonText : List ℕ → Type 0
 JsonText [] = Unit {0}
 JsonText (b ∷ rest) = (34 < b) × (eqb b 92 ≡ false) × (b < 127) × JsonText rest
+
+-- U+00E9 occupies two UTF-8 bytes before the three-byte line separator.
+byte-offsets : spans false 0 [ 233, 8232 ] ≡ [ (2, 5, 8232) ]
+unfolding marked
+byte-offsets = refl
