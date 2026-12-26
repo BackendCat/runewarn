@@ -2,8 +2,7 @@
 # Makes the archive of a release in .scratch/release/ and beside it its SHA-256. This publishes nothing.
 # Usage: tools/release.sh VERSION [PROGRAM]
 # PROGRAM is what a build with all proofs made. Without it, that build is done first.
-# scripts/release.sha256 has to name this archive before the tag is set, so nothing in the archive may depend on that file or on
-# the commit: the times in it are the date of the version in CHANGELOG.md.
+# The times in the archive are the date of the version in CHANGELOG.md, so that the same program gives the same archive.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."

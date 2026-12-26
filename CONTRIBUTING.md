@@ -88,33 +88,46 @@ python3 -I tests/cli.py "$work/p$n/bazel-bin/cli/cli" "$work/check$n"
 The last command should fail on the changed behavior. Inspect the assertion.
 A syntax error or failed download tells us nothing about fault detection.
 
-## Release order
+## Release
 
-1. Set the version in `MODULE.bazel` and `cli/src/main.rt`. Update the
-   README, these instructions, `RELEASE.md` and the dated entry in
-   `CHANGELOG.md`. The date fixes archive times. Commit and run the
-   proved workflow on the branch. Wait for the tests to pass.
-2. Download that run's `release` artifact. Check the two commands and
-   license texts. Run `sha256sum -c *.tar.gz.sha256` beside the archive.
-   Copy that checksum file to `scripts/release.sha256`, including the
-   archive name. Commit only the pin if it changed. Neither the pin nor
-   the commit ID is an archive input.
-3. Rebuild the candidate on the same CI. Compare the new checksum file
-   to the committed pin and the archives byte for byte. Stop on any
-   difference. Resolve it before tagging.
-4. Test the exact candidate in a separate repository before tagging.
-   Use the README workflow on its default branch with the full reviewed
-   commit ID instead of the tag. Provide the staged archive under
-   `v0.1.0/` on a trusted test server and set `RUNEWARN_RELEASES` to its
-   HTTPS parent URL in the step environment. Use the same commit and
-   environment for pre-commit. Check a clean change, an added mark, an
-   old mark, exclusions, fork access, annotation placement and failure
-   on missing or mismatched bytes. No pull request code runs in this job.
-5. Tag the tested commit `v0.1.0`. The release workflow rebuilds, compares
-   the pin and runs the tests again. Only a tag gets attestation and a
-   draft. Review the attached archive, checksum, provenance and notes.
-   Publish by hand. Check both integrations again without the test URL.
+The Action and the hook accept one archive only, by the SHA-256 in
+`scripts/release.sha256`. The archive is built once, before the tag, and
+the checksum is copied from it.
 
-A branch artifact can exist for a failed run. Never use one. The ordinary
-download URL starts working only after publication. Never move an existing
-release tag or replace published bytes.
+1. Set the version in `MODULE.bazel` and `cli/src/main.rt`, the date in
+   `CHANGELOG.md` and the version in `README.md`. Push to main and wait
+   until the proved build has passed.
+2. Build, sign and draft. This takes as long as the proved build.
+
+   ```sh
+   version=0.1.0
+   gh workflow run release.yml --ref main
+   ```
+
+3. Check the draft, pin it and set the tag. Nothing but the pin may
+   change between the build and the tag.
+
+   ```sh
+   git pull --ff-only
+   gh release download "v$version" --dir .scratch/draft
+   (cd .scratch/draft && sha256sum -c ./*.sha256)
+   gh attestation verify .scratch/draft/*.tar.gz --repo BackendCat/runewarn --source-digest "$(git rev-parse HEAD)"
+   cp .scratch/draft/*.sha256 scripts/release.sha256
+   git commit -m "Pin the archive of $version" -- scripts/release.sha256
+   git tag "v$version"
+   git push origin main "v$version"
+   ```
+
+4. Publish, then fetch it as a stranger does.
+
+   ```sh
+   gh release edit "v$version" --draft=false --latest --notes-file NOTES
+   git clone -q --depth 1 --branch "v$version" https://github.com/BackendCat/runewarn .scratch/tag
+   .scratch/tag/scripts/get.sh .scratch/tag/program
+   ```
+
+5. Open a pull request with a marked line in a test repository that has
+   the workflow of the README. The check has to fail and to name the line.
+
+If step 3 or 4 shows a difference, delete the draft and begin again at
+step 1. Never move a published tag and never replace a published file.

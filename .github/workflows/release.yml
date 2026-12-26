@@ -1,15 +1,17 @@
 name: release
 
-# Makes the files of a release. For a tag it signs where they come from and leaves a draft, and a person publishes that.
+# Started by hand on main, before the tag. It builds the archive once, signs where it comes from and leaves a draft. Then a person
+# copies the checksum of that archive into scripts/release.sha256, sets the tag and publishes. Nothing is built a second time.
 on:
-  push:
-    tags: ["v*"]
   workflow_dispatch:
 
 permissions: {}
 
+concurrency: release
+
 jobs:
   build:
+    if: github.ref == 'refs/heads/main'
     permissions:
       contents: read
     uses: ./.github/workflows/proved.yml
@@ -17,7 +19,6 @@ jobs:
   # Jobs of their own, so that no code of the build or of its tests runs where these rights are.
   attest:
     needs: build
-    if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -34,7 +35,6 @@ jobs:
 
   draft:
     needs: attest
-    if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -48,7 +48,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          # The tag can have moved since this run began.
-          [ "$(gh api "repos/$GH_REPO/commits/$GITHUB_REF_NAME" --jq .sha)" = "$GITHUB_SHA" ]
-          gh release create "$GITHUB_REF_NAME" --draft --verify-tag \
-            --title "${GITHUB_REPOSITORY#*/} ${GITHUB_REF_NAME#v}" --notes-file RELEASE.md ./*.tar.gz ./*.sha256
+          archive=$(echo *.tar.gz)
+          [[ $archive =~ ^runewarn-([0-9]+\.[0-9]+\.[0-9]+)-linux-x86_64\.tar\.gz$ ]]
+          tag=v${BASH_REMATCH[1]}
+          if gh release view "$tag"; then echo "::error::there is a release or a draft $tag already"; exit 1; fi
+          gh release create "$tag" --draft --target "$GITHUB_SHA" --title "runewarn ${tag#v}" \
+            --notes "Built from $GITHUB_SHA." "$archive" "$archive.sha256"
