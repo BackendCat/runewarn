@@ -76,7 +76,7 @@ with a NUL. Check the log for skipped files, including new binaries.
 
 `--strict` implies `--all` and returns 1 for any mark, skip or empty list.
 Exit 2 takes priority for files over 128 MiB, more than 262144 scan hits across
-valid stretches before adding carriage returns, excessive path output or failed reads
+valid stretches before adding carriage returns, escaped path bytes times content marks over 128 MiB or failed reads
 or writes. Discard partial output after an
 error. Signals, timeouts and missing tools can also stop a run. Treat
 any other exit code as a failed check.
