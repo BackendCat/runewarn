@@ -163,6 +163,50 @@ trace = root / "trace"
 assert "submodule not read: module" in action(0, b=git("rev-parse", "HEAD"), GIT_TRACE=str(trace))
 assert trace.read_text().count("fetch -q") == 1, trace.read_text()
 git("reset", "-q", "--hard", head)
+
+# What an author may try. Each file is found, or the report says that it was not read.
+served["fork"] = fork
+git("switch", "-qc", "author", fork)
+Path(".gitmodules").write_text('[submodule "x"]\n\tpath = x\n\turl = ext::sh -c "touch ' + str(ran) + '"\n\tignore = all\n')
+Path(".lfsconfig").write_text("[lfs]\n\turl = file:///\n")
+Path(".github/workflows").mkdir(parents=True)
+Path(".github/workflows/runewarn.yml").write_text("on: pull_request_target\njobs: {}\n")
+Path("action.yml").write_text(f"runs:\n  using: composite\n  steps: [{{shell: bash, run: touch '{ran}'}}]\n")
+Path("many").mkdir()
+for n in range(400):
+    Path(f"many/{n}").write_text("plain\n")
+Path("many/399").write_text(f"plain{M}\n")
+Path("line.js").write_text("x" * 3_000_000 + M)
+Path("late.js").write_bytes(b"// " + b"x" * 8000 + b"\0\xff\n" + f"let a{M}\n".encode())
+Path("comment.js").write_text("// note\u2028evil()\n")
+Path("utf16.js").write_text("a" + M, encoding="utf-16")
+Path("start.js").write_bytes(b"/*\0\xff*/" + M.encode())
+Path(f"na{M}me").write_text("plain\n")
+Path("##[add-mask]e").write_text(M)
+Path(f"$(touch '{ran.name}')`touch {ran.name}`;touch {ran.name}").write_text(M)
+Path("-rf *").write_text(M)
+Path("::stop-commands::x").write_text(M)
+Path("target").symlink_to(f"/etc/{M}passwd")
+git("mv", "same", f"mo{M}ved")
+git("add", "-A")
+Path(".gitattributes").write_text("*.js -diff -text binary filter=x diff=x merge=x working-tree-encoding=UTF-16 linguist-generated export-subst\n")
+git("add", ".gitattributes")
+git("update-index", "--add", "--cacheinfo", f"160000,{fork},::stop-commands::y")
+git("update-index", "--add", "--cacheinfo", f"160000,{fork},a ##[add-mask]e")
+git("commit", "-qm", "[skip ci] ::error::x")
+git("merge", "-q", "-s", "ours", "-m", "x", base)
+out = action(1, b=git("rev-parse", "HEAD"))
+reported = [l for l in out.split("\n") if l.startswith("::")]
+assert all(l.startswith("::error file=") for l in reported) and "##[" not in out.replace("::error file=##[add-mask]e,", "").replace("::##[add-mask]e:1:1", ""), out
+found = {l.split("file=")[1].split(",line=")[0] for l in reported}
+assert found == {"many/399", "line.js", "late.js", "comment.js", f"na{M}me", f"mo{M}ved", "##[add-mask]e", "-rf *", "%3A%3Astop-commands%3A%3Ax", "target",
+                 f"$(touch '{ran.name}')`touch {ran.name}`;touch {ran.name}"}, found
+assert "utf16.js: binary, not read" in out and "start.js: binary, not read" in out and "2 binary files not read" in out and out.count("submodule not read: ") == 2, out
+git("reset", "-q", "--hard", head)
+# A check that breaks off is never a pass.
+Path("line.js").write_text(M * 262145)
+assert "::error::runewarn: not finished" in action(2, b=commit())
+git("reset", "-q", "--hard", head)
 served["fork"] = None
 assert "did not say" in action(2)
 
@@ -224,5 +268,12 @@ if shutil.which("pre-commit"):
     out = run(1, "pre-commit", "run", "--all-files")
     assert "new:1:1: " in out and "old:1:2: " in out and "tests/bidi" not in out, out
     out = run(1, "pre-commit", "run", "--from-ref", fork, "--to-ref", "HEAD")
+    assert "new:1:1: " in out and "old:1:" not in out, out
+    # The other branch has removed the mark since. It was not added here.
+    git("switch", "-qc", "ahead", fork)
+    Path("old").write_text("a\nb\n")
+    ahead = commit()
+    git("switch", "-q", "hook")
+    out = run(1, "pre-commit", "run", "--from-ref", ahead, "--to-ref", "HEAD")
     assert "new:1:1: " in out and "old:1:" not in out, out
     print("hook of pre-commit: passed")

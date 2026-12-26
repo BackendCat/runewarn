@@ -69,8 +69,6 @@ while IFS= read -r -d '' meta; do
             fail 'git cannot compare two versions of a file'
         lines=$(awk '/^@@ /{ split(substr($3, 2), at, ","); n = (at[2] == "") ? 1 : at[2];
             if (n > 0) { printf "%s%d-%d", sep, at[1], at[1] + n - 1; sep = "," } }' "$tmp/diff")
-        # Without a hunk Git has not compared them. Then the whole file counts.
-        [[ $old == "$new" ]] || grep -q '^@@ ' "$tmp/diff" || lines=all
     fi
     printf '%s\0%s\0' "$path" "$lines" >&3
 done <"$tmp/changes" 3>"$tmp/list"

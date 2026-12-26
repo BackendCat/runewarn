@@ -16,7 +16,7 @@ use std::process::exit;
 
 const VERSION: &str = "0.1.0";
 const LIMIT: usize = 262144;
-// Git looks for a NUL byte this far before it calls a file binary, and so does GitHub. A later one doesn't hide the text from a reader.
+// Git calls a file binary if there is a NUL byte before this. With a later one it still shows the text, so it has to be read.
 const HEAD: usize = 8000;
 const HELP: &str = "\
 runewarn [OPTIONS] [--] PATH...

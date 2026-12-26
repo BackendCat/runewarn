@@ -9,7 +9,7 @@ from tempfile import TemporaryDirectory
 
 def spans(data):
     # Keep the original bytes and offsets even beside a broken UTF-8 sequence.
-    cmd = ["rg", "--no-config", "--json", "-a", "--no-encoding", "-P", r"\p{Default_Ignorable_Code_Point}"]
+    cmd = ["rg", "--no-config", "--json", "-a", "--no-encoding", "-P", r"[\p{Default_Ignorable_Code_Point}\x{85}\x{2028}\x{2029}]"]
     proc = subprocess.run(cmd, input=data, stdout=subprocess.PIPE, timeout=30)
     assert proc.returncode in (0, 1), proc.returncode
     for row in proc.stdout.splitlines():

@@ -16,6 +16,7 @@ LIBRARY = [
     # What counts as invisible, and where it is.
     ("c == 0xad", "c == 0xae"),
     ("c <= 0xe0fff", "c < 0xe0fff"),
+    ("c == 0x85 || (0x2028 <= c", "c == 0x85 || (0x2029 <= c"),
     ("hits.push((at, end, c))", "hits.push((end, end, c))"),
     ("hits.len() == limit", "hits.len() > limit"),
     # Input that is cut or not UTF-8 gets no answer.
@@ -27,11 +28,13 @@ LIBRARY = [
     ("row.len()] == row", "row.len()] != row"),
     ("0xfeff && at == 0", "0xfeff && at <= 1"),
     ("form == 0 || form == shape", "form == 1 || form == shape"),
-    ("unspaced(left) && unspaced(right)", "unspaced(left) || unspaced(right)"),
+    ("unspaced(left) || unspaced(right)", "unspaced(left)"),
+    ("mongolian(left) && mongolian(right)", "mongolian(left) || mongolian(right)"),
     ("(order_mark(c) && rtl)", "order_mark(c)"),
-    ("joining == b'D' || joining == b'R'", "joining == b'D' || joining == b'U'"),
-    ("if order_mark(c) { 4 } else { 0 }", "if order_mark(c) { 0 } else { 4 }"),
-    ("(mode == 4 && kind == 0)", "mode == 4"),
+    ("class == b'D' || class == b'R'", "class == b'D' || class == b'U'"),
+    ("joining(property(joins, base)) || ", ""),
+    ("if order_mark(c) { 2 } else { 0 }", "if order_mark(c) { 0 } else { 2 }"),
+    ("(mode == 2 && class == 0)", "mode == 2"),
     ("let ahead = seek(after, false, line", "let ahead = seek(after, true, line"),
     # Each file is in the account once, and only a file that was read to its end is clean.
     ("probe = [0u8; 1]", "probe = [0u8; 0]"),
@@ -53,7 +56,7 @@ LIBRARY = [
     ("out.push(hex(b / 16))", "out.push(hex(b))"),
 ]
 PROGRAM = [
-    ("main.rt", "Err(_) if bytes.contains(&0)", "_ if bytes.contains(&0)"),
+    ("main.rt", "Err(_) if bytes[..bytes.len().min(HEAD)].contains(&0)", "_ if bytes[..bytes.len().min(HEAD)].contains(&0)"),
     ("main.rt", "r.0 <= line && line <= r.1", "r.0 <= line && line < r.1"),
     ("main.rt", "!(code == 0xfeff && byte != 0 && start == 0) && ", ""),
     ("main.rt", "room -= hits.len();", ""),
@@ -65,6 +68,10 @@ PROGRAM = [
     ("output.rt", "!c.is_control() && !runewarn::marked(true, c as u32)", "!c.is_control()"),
     ("output.rt", "last.line == p.line", "last.line <= p.line"),
     ("input.rt", "declared > MAX_BYTES", "declared > MAX_BYTES + 1"),
+    ("main.rt", "bytes.len().min(HEAD)", "bytes.len()"),
+    ("main.rt", "moved || lines.is_none()", "lines.is_none()"),
+    ("main.rt", "name == runewarn::REVIEW || kind == runewarn::CLEAR", "kind == runewarn::CLEAR"),
+    ("main.rt", "self.report.file_done(raw)?;\n        self.entries.push((raw.to_vec(), 0, 0, 1", "self.entries.push((raw.to_vec(), 0, 0, 1"),
 ]
 SCRIPTS = [
     ("action.yml", "RUNEWARN_EXCLUDE:", "RUNEWARN_EXCLUDES:"),
@@ -80,6 +87,11 @@ SCRIPTS = [
     ("action.sh", '--github "$fork" "$head"', '--github "$base" "$head"'),
     ("action.sh", "if [[ -s $work/wanted ]]; then", "if true; then"),
     ("action.sh", '"${patterns[@]}" || status=$?', '"${patterns[@]}" || true'),
+    ("action.sh", "*) fail 'not finished, see above' ;;", "*) exit 0 ;;"),
+    ("runewarn-git", "lines=moved; fi", "continue; fi"),
+    ("runewarn-git", "set -euo pipefail -C", "set -euo pipefail"),
+    ("pre-commit.sh", '$PRE_COMMIT_FROM_REF...$PRE_COMMIT_TO_REF', '$PRE_COMMIT_FROM_REF..$PRE_COMMIT_TO_REF'),
+    ("pre-commit.sh", "elif ! git diff --cached --quiet --no-ext-diff; then", "elif false; then"),
 ]
 
 root = Path(__file__).resolve().parents[1]

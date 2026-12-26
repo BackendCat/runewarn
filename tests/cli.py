@@ -49,7 +49,7 @@ assert kinds(1, "review", "--strict", "binary") == ["binary"]
 # A NUL byte in text does not make it binary, and a mark beside it is found.
 put("nul", "/* \0 */ a\u202e")
 assert kinds(1, "review", "nul") == ["review"]
-# Only what Git and GitHub take for binary is left out. A bad byte further down doesn't hide the rest of a file.
+# Only what Git takes for binary is left out. A bad byte further down doesn't hide the rest of a file.
 put("late", b"a\xe2\x80\xae\n" + b"x" * 7995 + b"\0\xff")
 assert kinds(1, "review", "late") == ["encoding", "review"]
 put("late", b"a\xe2\x80\xae\n" + b"x" * 7994 + b"\0\xff")
