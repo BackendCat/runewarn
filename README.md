@@ -63,11 +63,10 @@ Or [build it with the proofs](CONTRIBUTING.md#building).
 `runewarn-git` checks what is staged, `runewarn-git main...HEAD` what a branch adds. If a line was changed, the whole line counts.
 The names of new files count too.
 
-A pasted nonbreaking space can stop Python before the first statement.
-Use `runewarn-git --wide -- '*.py'` for a second check of staged Python files.
-The wider set also catches intended spaces in prose, such as the one before a French unit.
-A line with several kinds of trouble now shows an example of each reason.
-On the first day, `runewarn .` shows what is in the whole tree already.
+A pasted nonbreaking space can stop Python before the first statement. `runewarn-git --wide -- '*.py'` finds it, as a second check.
+Keep `--wide` to source files, since in French prose such spaces are meant.
+
+On the first day, `runewarn .` shows what is in the whole tree already. The tree of Linux 6.12 took 5.5 s and 108 MiB, a change of 200,000 lines 0.08 s.
 
 | Exit | Meaning |
 |---|---|
@@ -125,9 +124,11 @@ The way from Git to the scan and from there to the report is tested, not proved.
 
 ## Limits
 
-- Scanning the Linux 6.12 tree took 5.5 seconds and 108 MiB on one Linux builder. A staged change of 200,000 added lines in one file took 0.08 seconds and 29 MiB.
 - **Letters that look alike** pass, such as a Cyrillic `a`. So do unusual spaces, which `--wide` finds.
 - **ASCII control characters** pass, except a carriage return in the middle of a line.
+- **Translations into Arabic, Hebrew or Persian** can stop a good change. A direction mark or a joiner between their letters passes,
+  but an embedding or isolate around a name is always reported, since the same characters can make code read in another order.
+  If your translations use them, [leave these folders out](docs/usage.md#right-to-left-translations).
 - **An expected character** can still be misplaced: a joiner inside a Persian word passes.
 - **Binary files are not read**, and neither is UTF-16. Of other encodings only the valid parts are read. The report names these files, but the exit is 0.
 - **Only files are checked**, not titles, descriptions or commit messages.

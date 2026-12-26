@@ -150,6 +150,24 @@ path patterns from the trusted workflow, one per line under `with:`.
 Leave out bundled scripts only if nobody relies on this check for them.
 A bundle can hide more than a character.
 
+### Right-to-left translations
+
+U+200E, U+200F and U+061C pass on a line with a right-to-left letter, and joiners pass between letters that join. Embeddings (U+202A,
+U+202B), overrides and isolates (U+2066 to U+2068) are reported everywhere. Some translations need them around a name or a number.
+Leave these files out, and keep the check for the code:
+
+```yaml
+- uses: BackendCat/runewarn@v0.2.0
+  with:
+    exclude: |
+      locales/ar/
+      locales/fa/
+      locales/he/
+```
+
+In a clone, `git config --local --add runewarn.exclude locales/ar/` does the same. Nothing in these files is checked then. For one
+text in a source file, an escape such as `\u2068` passes.
+
 For pre-commit use its own `exclude` regex on the hook. A hook runs from
 a trusted local configuration. With `--from-ref A --to-ref B` it checks
 `A...B`. Otherwise any staged change selects index mode, even with
