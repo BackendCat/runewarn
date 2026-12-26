@@ -1,5 +1,11 @@
 # Changes
 
+## 0.2.1 - 2026-12-26
+
+- With `diff.relative` enabled, running `runewarn-git` from a subfolder
+  could miss changes elsewhere in the repository. Check staged changes
+  or the same commit range again with 0.2.1.
+
 ## 0.2.0 - 2026-12-26
 
 - Add optional unproved archives for Apple silicon, Intel Macs, ARM64 Linux

@@ -46,6 +46,7 @@ skipped entries. See [report statuses](usage.md#what-passed).
 | Promise | Held by | Where |
 |---|---|---|
 | A damaged file without NUL can still raise a review. Its valid stretches share the mark limit. | tests | `mixed` and `many` in [cli.py](../tests/cli.py) |
+| From a subfolder, `diff.relative` does not hide staged or committed changes elsewhere. Explicit Git path patterns still select files. | tests | [git.py](../tests/git.py) |
 | An edit next to an old marked line can pass. Staged content wins over unstaged changes. A new file replacing a submodule is read. | tests | [git.py](../tests/git.py) |
 | What an author controls can't hide a file: attributes, 400 files, a line of 3 MB, a late NUL byte, links, odd names, submodules, a merge, a workflow of their own. Each is reported or named as not read, and nothing of it runs. | tests | "What an author may try" in [action.py](../tests/action.py) |
 | A corrupt archive fails the hash check. A subsequent good download works, even after the cached program was replaced. | tests | `get` and the seeded cache histories in [action.py](../tests/action.py) |

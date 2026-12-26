@@ -128,6 +128,10 @@ A link contributes its stored target text. Submodules get a message and
 are left out of file totals. Git can choose different added lines when
 text repeats. Old marks still count toward the per-file limit.
 
+From a subfolder, the check still covers the whole repository, even with
+`diff.relative` set. Patterns after `--` are relative to the current folder
+unless they start at the top, as in `:(top)src/`.
+
 Before the range, `--wide` selects the scanner's wider set. For example,
 `runewarn-git --wide main...HEAD -- '*.py' '*.swift'` also checks for
 nonbreaking spaces on the branch. Use this alongside the normal check
@@ -141,7 +145,7 @@ exception. To remove all such exceptions use
 path patterns from the trusted workflow, one per line under `with:`.
 
 ```yaml
-- uses: BackendCat/runewarn@v0.2.0
+- uses: BackendCat/runewarn@v0.2.1
   with:
     exclude: |
       tests/unicode/
@@ -158,7 +162,7 @@ U+202B), overrides and isolates (U+2066 to U+2068) are reported everywhere. Some
 Leave these files out, and keep the check for the code:
 
 ```yaml
-- uses: BackendCat/runewarn@v0.2.0
+- uses: BackendCat/runewarn@v0.2.1
   with:
     exclude: |
       locales/ar/

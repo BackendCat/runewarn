@@ -44,7 +44,7 @@ The proved build is for x86-64 Linux with AVX2.
 [Mac, ARM Linux and older PCs](docs/portable.md) have optional `-unproved` downloads.
 Unproved means this build lacks Rattle's compiler proof.
 For these files set `file` as in [Download and check](docs/portable.md#download-and-check), then run
-`gh attestation verify "$file" --repo BackendCat/runewarn --source-ref refs/tags/v0.2.0 --signer-workflow BackendCat/runewarn/.github/workflows/unproved.yml`.
+`gh attestation verify "$file" --repo BackendCat/runewarn --source-ref refs/tags/v0.2.1 --signer-workflow BackendCat/runewarn/.github/workflows/unproved.yml`.
 
 ### Proved build
 
@@ -53,9 +53,9 @@ In Bash. The checksum comes from the tag, not from the release.
 ```sh
 (
   set -e
-  name=runewarn-0.2.0-linux-x86_64
-  curl -fsSLO "https://github.com/BackendCat/runewarn/releases/download/v0.2.0/$name.tar.gz"
-  curl -fsSL https://raw.githubusercontent.com/BackendCat/runewarn/v0.2.0/scripts/release.sha256 -o release.sha256
+  name=runewarn-0.2.1-linux-x86_64
+  curl -fsSLO "https://github.com/BackendCat/runewarn/releases/download/v0.2.1/$name.tar.gz"
+  curl -fsSL https://raw.githubusercontent.com/BackendCat/runewarn/v0.2.1/scripts/release.sha256 -o release.sha256
   sha256sum -c release.sha256
   tar xzf "$name.tar.gz"
   mkdir -p "$HOME/.local/bin"
@@ -68,7 +68,7 @@ Or [build it with the proofs](CONTRIBUTING.md#building).
 
 ## Check a change
 
-`runewarn-git` checks what is staged, `runewarn-git main...HEAD` what a branch adds. If a line was changed, the whole line counts.
+`runewarn-git` checks what is staged, `runewarn-git main...HEAD` what a branch adds. Both check the whole repository even from a subfolder. If a line was changed, the whole line counts.
 The names of new files count too.
 
 A pasted nonbreaking space can stop Python before the first statement. `runewarn-git --wide -- '*.py'` finds it, as a second check.
@@ -96,7 +96,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: BackendCat/runewarn@v0.2.0
+      - uses: BackendCat/runewarn@v0.2.1
 ```
 
 A pull request can also change this workflow, and then its own version runs. So look at changes under `.github`.
@@ -112,7 +112,7 @@ For [pre-commit](https://pre-commit.com/), in `.pre-commit-config.yaml`:
 ```yaml
 repos:
   - repo: https://github.com/BackendCat/runewarn
-    rev: v0.2.0
+    rev: v0.2.1
     hooks:
       - id: runewarn
 ```
