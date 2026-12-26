@@ -18,15 +18,16 @@ right() { [[ -f $1 && $(sha256sum <"$1") == "$hash  -" ]]; }
 
 mkdir -p "$folder"
 folder=$(cd "$folder" && pwd)
-if ! right "$folder/$archive" || [[ ! -x $folder/runewarn ]]; then
-    # Several of these can run at once, so each works in a place of its own and then moves its result.
-    new=$(mktemp -d "$folder/new.XXXXXXXX")
-    trap 'rm -rf -- "$new"' EXIT
+# A cached executable can be older than the archive after a restore.
+# Each caller extracts its own verified copy and installs it in one rename.
+new=$(mktemp -d "$folder/new.XXXXXXXX")
+trap 'rm -rf -- "$new"' EXIT
+if ! right "$folder/$archive"; then
     curl -qfsSL --proto '=https,http' --retry 3 --max-time 120 -o "$new/archive" "$address" || fail "cannot fetch $address"
     right "$new/archive" || fail "the archive at $address is not the one that this version names"
-    tar -xzOf "$new/archive" "${archive%.tar.gz}/runewarn" >"$new/runewarn"
-    chmod 755 "$new/runewarn"
-    mv -f "$new/runewarn" "$folder/runewarn"
-    mv -f "$new/archive" "$folder/$archive"
+    mv -fT "$new/archive" "$folder/$archive"
 fi
+tar -xzOf "$folder/$archive" "${archive%.tar.gz}/runewarn" >"$new/runewarn"
+chmod 755 "$new/runewarn"
+mv -fT "$new/runewarn" "$folder/runewarn"
 echo "$folder/runewarn"

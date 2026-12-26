@@ -6,6 +6,7 @@ import hashlib
 import http.server
 import io
 import json
+import random
 import os
 from pathlib import Path
 import shutil
@@ -19,6 +20,7 @@ root.mkdir()
 here = root / "runewarn"
 shutil.copytree(Path(__file__).resolve().parents[1], here, ignore=shutil.ignore_patterns(".cache", ".git", ".scratch", "bazel-*"))
 name = "runewarn-0.1.0-linux-x86_64"
+original = Path(sys.argv[1]).read_bytes()
 buffer = io.BytesIO()
 with tarfile.open(fileobj=buffer, mode="w:gz") as tar:
     tar.add(sys.argv[1], f"{name}/runewarn")
@@ -155,6 +157,25 @@ assert get(0) and len(seen) == count + 2
 together = [subprocess.Popen([here / "scripts/get.sh", root / "together"], env=env, stdout=subprocess.PIPE) for _ in range(8)]
 assert all(p.wait(60) == 0 and p.stdout.read().decode().strip() == f"{root}/together/runewarn" for p in together)
 assert sorted(p.name for p in (root / "together").iterdir()) == ["runewarn", f"{name}.tar.gz"]
+# A restored or interrupted cache may have the right archive and the wrong executable.
+rng = random.Random(3761)
+for step in range(80):
+    program = store / "runewarn"
+    packed = store / f"{name}.tar.gz"
+    change = rng.choice(["reuse", "cut", "missing", "old executable", "bad download"])
+    if change == "cut":
+        packed.write_bytes(archive[:rng.randrange(len(archive))])
+    elif change == "missing":
+        program.unlink()
+    elif change == "old executable":
+        program.write_bytes(b"old")
+    elif change == "bad download":
+        packed.unlink()
+        served["archive"] = archive[:-1]
+        assert "is not the one" in get(2)
+        served["archive"] = archive
+    assert get(0) == str(program)
+    assert program.read_bytes() == original and os.access(program, os.X_OK), (step, change)
 print("action: passed")
 
 if shutil.which("pre-commit"):
