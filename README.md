@@ -134,7 +134,7 @@ The way from Git to the scan and from there to the report is tested, not proved.
 - **Letters that look alike** pass, such as a Cyrillic `a`. So do unusual spaces, which `--wide` finds.
 - **ASCII controls** pass except carriage returns within a line of file content.
 - **Translations into Arabic, Hebrew or Persian** can stop a good change. A direction mark or a joiner between their letters passes,
-  but an embedding or isolate around a name is always reported, since the same characters can make code read in another order.
+  but isolates and embeddings need review on added lines and in whole-file scans.
   If your translations use them, [leave these folders out](docs/usage.md#right-to-left-translations).
 - **An expected character** can still be misplaced: a joiner inside a Persian word passes.
 - **Use UTF-8.** Valid UTF-8 is scanned even with NUL. Invalid files with NUL in the first 8000 bytes are skipped. Other valid stretches can trigger review.

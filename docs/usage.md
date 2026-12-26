@@ -159,8 +159,8 @@ A bundle can hide more than a character.
 
 ### Right-to-left translations
 
-U+200E, U+200F and U+061C pass on a line with a right-to-left letter, and joiners pass between letters that join. Embeddings (U+202A,
-U+202B), overrides and isolates (U+2066 to U+2068) are reported everywhere. Some translations need them around a name or a number.
+Direction marks pass on lines with right-to-left letters. Embeddings, overrides and isolates need review
+on added lines and in whole-file scans. On unchanged lines they count as old.
 Leave these files out, and keep the check for the code:
 
 ```yaml
