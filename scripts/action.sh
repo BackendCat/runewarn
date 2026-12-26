@@ -38,10 +38,14 @@ if [[ -n $RUNEWARN_TOKEN ]]; then
     export GIT_CONFIG_VALUE_0
 fi
 git fetch -q --depth=1 --no-tags --filter=blob:none origin "$fork" "$head" || fail 'the commits could not be fetched'
-# All changed files in one go. If this Git can't, each is fetched when it is read.
+# All changed files in one go. If this Git can't, each is fetched when it is read. An empty list would fetch the whole repository.
 git diff --raw --no-abbrev -M100% -z --diff-filter=d "$fork" "$head" -- | tr '\0' '\n' |
-    awk '/^:[0-7]+ [0-7]+ [0-9a-f]+ [0-9a-f]+ [AMT]/ { if ($1 != ":160000" && $3 !~ /^0+$/) print $3; if ($2 != "160000") print $4 }' | sort -u |
-    git -c fetch.negotiationAlgorithm=noop fetch -q origin --no-tags --no-write-fetch-head --recurse-submodules=no --filter=blob:none --stdin 2>/dev/null || true
+    awk '/^:[0-7]+ [0-7]+ [0-9a-f]+ [0-9a-f]+ [AMT]/ { if ($1 != ":160000" && $3 !~ /^0+$/) print $3; if ($2 != "160000") print $4 }' |
+    sort -u >"$work/wanted"
+if [[ -s $work/wanted ]]; then
+    git -c fetch.negotiationAlgorithm=noop fetch -q origin --no-tags --no-write-fetch-head --recurse-submodules=no \
+        --filter=blob:none --stdin <"$work/wanted" 2>/dev/null || true
+fi
 
 patterns=()
 while IFS= read -r pattern; do

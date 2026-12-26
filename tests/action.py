@@ -134,6 +134,14 @@ assert "0 files" in action(0, b=fork)
 for more in [dict(event="push"), dict(b="3" * 40), dict(b="HEAD"), dict(b="--upload-pack=x"), dict(a=f"$(touch '{ran}')")]:
     out = action(2, **more)
     assert "::error::runewarn: " in out, out
+# A change without a file to read must not fetch the rest of the repository.
+git("update-index", "--add", "--cacheinfo", "160000," + fork + ",module")
+git("commit", "-qm", "x")
+served["fork"] = head
+trace = root / "trace"
+assert "submodule not read: module" in action(0, b=git("rev-parse", "HEAD"), GIT_TRACE=str(trace))
+assert trace.read_text().count("fetch -q") == 1, trace.read_text()
+git("reset", "-q", "--hard", head)
 served["fork"] = None
 assert "did not say" in action(2)
 
