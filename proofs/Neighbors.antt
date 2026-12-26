@@ -1,11 +1,12 @@
 from RattleGenerated.Prelude use ThisTarget
 mod Neighbors ⦃this_target : ThisTarget⦄ where
 
-from Rattle.hidden.crate.needs use property-returns-goal
+from Rattle.hidden.crate.needs use property-returns-goal, classify-returns-goal
 from native.List use get_elem?-eq-get_or
 from Rattle.hidden.crate.needs use
     seek-returns-in-None-goal, seek-returns-then-not-skip-goal, seek-loop-item-preserved-goal
 from RattleGenerated.Prelude use [], refl, ◌∷◌
+from std.Path use sym
 from std.Logic use inl, inr
 
 pub seek-returns-in-None {𝓁} : seek-returns-in-None-goal {𝓁}
@@ -24,3 +25,19 @@ seek-loop-item-preserved known c rest (skipped, at, passed, end) =
 
 pub property-returns {𝓁} : property-returns-goal {𝓁}
 property-returns known = grind get_elem?-eq-get_or
+
+pub classify-returns {𝓁} : classify-returns-goal {𝓁}
+classify-returns known =
+    (known.seek-left.result.0, known.seek-left.result.1.now, known.seek-left.ensures.value,
+     known.seek-prev.result.0, known.seek-prev.result.1.now, known.seek-prev.ensures.value,
+     known.seek-right.result.0, known.seek-right.result.1.now, known.seek-right.ensures.value,
+     known.seek-joining.result.0, known.seek-joining.result.1.now, known.seek-joining.ensures.value,
+     known.seek-v.result.0, known.seek-v.result.1.now, known.seek-v.ensures.value,
+     known.seek-base.result.0, known.seek-base.result.1.now, known.seek-base.ensures.value,
+     known.seek-next.result.0, known.seek-next.result.1.now,
+     rw (sym known.following_mode-mode.ensures.value) known.seek-next.ensures.value,
+     rw (sym known.len.ensures.value, sym known.shape.ensures.value,
+         sym known.property.ensures.value, sym known.property-2.ensures.value,
+         sym known.same_script.ensures.value, sym known.tagged.ensures.value,
+         sym known.tagged-2.ensures.value, sym known.tagged-3.ensures.value,
+         sym known.boundary.ensures.value) known.expected.ensures.value)

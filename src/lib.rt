@@ -181,3 +181,62 @@ pub fn seek<'a>(text: &'a str, rev: bool, mode: u8, kinds: &[u8], joins: &[u8]) 
         }
     }
 }
+
+fn joins_mongol(joins: &[u8], c: u32) -> bool
+    ensures { result ≡ specs.joins_mongol joins.now c }
+{
+    0x1800 <= c && c <= 0x18af && property(joins, c) == b'D'
+}
+
+fn shape(joins: &[u8], prev: u32, next: u32) -> u8
+    ensures { result ≡ specs.shape joins.now prev next }
+{
+    if joins_mongol(joins, prev) {
+        if joins_mongol(joins, next) { 3 } else { 4 }
+    } else if joins_mongol(joins, next) { 2 } else { 1 }
+}
+
+fn boundary(c: u32) -> bool
+    ensures { result ≡ specs.boundary c }
+{
+    c == 0 || c == 9 || c == 10 || c == 12 || c == 13
+        || (32 <= c && c <= 47) || (58 <= c && c <= 64)
+        || (91 <= c && c <= 94) || c == 96 || (123 <= c && c <= 126)
+}
+
+fn tagged(kinds: &[u8], scripts: &[u8], c: u32, tag: u8) -> u8
+    ensures { result ≡ specs.tagged kinds.now scripts.now c tag }
+{
+    if property(kinds, c) == tag { property(scripts, c) } else { 0 }
+}
+
+fn same_script(scripts: &[u8], x: u32, y: u32) -> bool
+    ensures { result ≡ specs.same scripts.now x y }
+{
+    let script = property(scripts, x);
+    script != 0 && script == property(scripts, y)
+}
+
+fn following_mode(c: u32) -> u8
+    ensures { result ≡ cond (eqb c 0x200c) 1 0 }
+{
+    if c == 0x200c { 1 } else { 0 }
+}
+
+pub fn classify(bytes: &[u8], rows: &[(usize, u8, Vec<u8>)], c: u32, before: &str, after: &str, kinds: &[u8], scripts: &[u8], joins: &[u8]) -> bool
+    ensures { specs.Decision bytes.now rows.now c before.now after.now kinds.now scripts.now joins.now result }
+{
+    let left = seek(before, true, 0, kinds, joins);
+    let prev = seek(left.1, true, 0, kinds, joins);
+    let right = seek(after, false, 0, kinds, joins);
+    let joining = seek(before, true, 3, kinds, joins);
+    let v = seek(before, true, 1, kinds, joins);
+    let base = seek(v.1, true, 2, kinds, joins);
+    let mode = following_mode(c);
+    let next = seek(after, false, mode, kinds, joins);
+    expected(bytes, before.len(), rows, shape(joins, prev.0, right.0), c,
+        left.0, right.0, property(joins, joining.0), property(joins, right.0),
+        same_script(scripts, joining.0, right.0),
+        tagged(kinds, scripts, base.0, b'L'), tagged(kinds, scripts, v.0, b'V'),
+        tagged(kinds, scripts, next.0, b'L'), boundary(right.0))
+}

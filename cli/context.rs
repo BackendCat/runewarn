@@ -46,93 +46,21 @@ impl Tables {
     pub fn expected(&self, text: &str, (at, end, code): (usize, usize, u32)) -> bool {
         let before = &text[..at];
         let after = &text[end..];
-        let mut preceding = before.chars().rev();
-        let left = scalar(preceding.next());
-        let right = scalar(after.chars().next());
+        let left = before.chars().next_back().map(u32::from).unwrap_or(0);
         let rows = self.rows.get(&(code, left)).map_or(&[][..], Vec::as_slice);
-        let form = shape(scalar(preceding.next()), right);
-
-        let mut joining = left;
-        let mut indic = (0, 0, 0, false);
-        if matches!(code, 0x200c | 0x200d) {
-            joining = before
-                .chars()
-                .rev()
-                .map(u32::from)
-                .find(|&c| join(c) != b'T' || !matches!(kind(c), b'M' | b'N'))
-                .unwrap_or(0);
-            indic = conjunct(before, after, code);
-        }
-        let same = script(joining) != 0 && script(joining) == script(right);
-        scan::expected(
+        let (kinds, rest) = PROPS.split_at(0x110000);
+        let (scripts, joins) = rest.split_at(0x110000);
+        scan::classify(
             text.as_bytes(),
-            at,
             rows,
-            form,
             code,
-            left,
-            right,
-            join(joining),
-            join(right),
-            same,
-            indic.0,
-            indic.1,
-            indic.2,
-            indic.3,
+            before,
+            after,
+            kinds,
+            scripts,
+            joins,
         )
     }
-}
-
-// EOF and NUL have no joining, letter or script properties.
-fn scalar(ch: Option<char>) -> u32 {
-    ch.map(u32::from).unwrap_or(0)
-}
-
-fn kind(c: u32) -> u8 {
-    PROPS[c as usize]
-}
-fn script(c: u32) -> u8 {
-    PROPS[0x110000 + c as usize]
-}
-fn join(c: u32) -> u8 {
-    PROPS[0x220000 + c as usize]
-}
-
-fn letter(c: u32) -> u8 {
-    if kind(c) == b'L' {
-        script(c)
-    } else {
-        0
-    }
-}
-
-fn shape(prev: u32, next: u32) -> u8 {
-    let joins = |c| (0x1800..=0x18af).contains(&c) && join(c) == b'D';
-    match (joins(prev), joins(next)) {
-        (false, false) => 1,
-        (false, true) => 2,
-        (true, true) => 3,
-        (true, false) => 4,
-    }
-}
-
-// A conservative subset of UTS 39 A2 and B. Never skip a hidden mark.
-fn conjunct(before: &str, after: &str, code: u32) -> (u8, u8, u8, bool) {
-    let mut left = before.chars().rev().map(u32::from);
-    let v = left.find(|&c| kind(c) != b'N').unwrap_or(0);
-    let base = left.find(|&c| !matches!(kind(c), b'M' | b'N')).unwrap_or(0);
-    let following = after
-        .chars()
-        .map(u32::from)
-        .find(|&c| code != 0x200c || kind(c) != b'N')
-        .unwrap_or(0);
-    let boundary = after.is_empty()
-        || (following <= 127 && {
-            let b = following as u8;
-            b.is_ascii_whitespace() || (b.is_ascii_punctuation() && b != b'_')
-        });
-    let virama = if kind(v) == b'V' { script(v) } else { 0 };
-    (letter(base), virama, letter(following), boundary)
 }
 
 #[cfg(test)]

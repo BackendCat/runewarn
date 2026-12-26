@@ -1,6 +1,7 @@
+from Rattle.hidden.specs.Neighbors use Found, property
 from std.Logic use ◌⊎◌
 from RattleGenerated.Prelude use
-    Bool, List, [], ◌∷◌, drop, eqb, false, leb, length, ltb, take, true, ℕ, ◌&&◌, ◌+◌, ◌-◌, ◌<◌, ◌||◌, ◌≡◌, ◌≤◌
+    Bool, List, [], ◌∷◌, cond, drop, eqb, false, leb, length, ltb, take, true, ℕ, ◌&&◌, ◌+◌, ◌-◌, ◌<◌, ◌||◌, ◌≡◌, ◌≤◌, ◌↔◌
 
 -- The position within a listed sequence belongs to that row, even when
 -- the same scalar occurs several times in the sequence.
@@ -41,3 +42,42 @@ abbrev pub Expected : List ℕ → ℕ → List Row → ℕ → Bool → Type 0
 Expected _ _ [] _ fallback = fallback ≡ true
 Expected bytes at ((back, form, row) ∷ rest) shape fallback =
     Listed bytes at row back form shape ⊎ Expected bytes at rest shape fallback
+
+abbrev pub joins_mongol : List ℕ → ℕ → Bool
+joins_mongol joins c = leb 0x1800 c && leb c 0x18af && eqb (property joins c) 68
+
+abbrev pub shape : List ℕ → ℕ → ℕ → ℕ
+shape joins prev next =
+    cond (joins_mongol joins prev)
+        (cond (joins_mongol joins next) 3 4)
+        (cond (joins_mongol joins next) 2 1)
+
+abbrev pub boundary : ℕ → Bool
+boundary c =
+    eqb c 0 || eqb c 9 || eqb c 10 || eqb c 12 || eqb c 13
+    || (leb 32 c && leb c 47) || (leb 58 c && leb c 64)
+    || (leb 91 c && leb c 94) || eqb c 96 || (leb 123 c && leb c 126)
+
+abbrev pub tagged : List ℕ → List ℕ → ℕ → ℕ → ℕ
+tagged kinds scripts c tag = cond (eqb (property kinds c) tag) (property scripts c) 0
+
+abbrev pub same : List ℕ → ℕ → ℕ → Bool
+same scripts x y = ltb 0 (property scripts x) && eqb (property scripts x) (property scripts y)
+
+-- Include the bytes that remain at each stop. These witnesses prevent
+-- joining across unrelated letters or across an intervening control.
+abbrev pub Decision : List ℕ → List Row → ℕ → List ℕ → List ℕ
+    → List ℕ → List ℕ → List ℕ → Bool → Type 0
+Decision bytes rows c before after kinds scripts joins result =
+    (left : ℕ) × (l : List ℕ) × Found true 0 kinds joins before left l
+    × (prev : ℕ) × (p : List ℕ) × Found true 0 kinds joins l prev p
+    × (right : ℕ) × (r : List ℕ) × Found false 0 kinds joins after right r
+    × (joining : ℕ) × (j : List ℕ) × Found true 3 kinds joins before joining j
+    × (v : ℕ) × (h : List ℕ) × Found true 1 kinds joins before v h
+    × (base : ℕ) × (b : List ℕ) × Found true 2 kinds joins h base b
+    × (next : ℕ) × (n : List ℕ) × Found false (cond (eqb c 0x200c) 1 0) kinds joins after next n
+    × ((result ≡ true) ↔ Expected bytes (length before) rows (shape joins prev right)
+        (local c (length before) left right (property joins joining) (property joins right)
+            (same scripts joining right)
+            (conjunct c (tagged kinds scripts base 76) (tagged kinds scripts v 86)
+                (tagged kinds scripts next 76) (boundary right))))

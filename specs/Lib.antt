@@ -1,7 +1,7 @@
 pub mod Neighbors
 pub from Rattle.hidden.specs.Neighbors use property, skip, Found
 pub mod Context
-pub from Rattle.hidden.specs.Context use Occurs, Listed, Expected, local, conjunct
+pub from Rattle.hidden.specs.Context use Occurs, Listed, Expected, local, conjunct, joins_mongol, shape, boundary, tagged, same, Decision
 from RattleGenerated.Prelude use
     Bool, List, None, Option, Some, [], cond, eqb, false, leb, length, ltb, true, ℕ, ◌%◌, ◌&&◌, ◌++◌,
     ◌+◌, ◌<◌, ◌||◌, ◌∷◌, ◌≡◌, ◌≤◌
