@@ -1,5 +1,7 @@
 mod context;
 mod input;
+#[cfg(test)]
+mod judges;
 mod output;
 mod scan {
     #![allow(dead_code)]

@@ -56,3 +56,25 @@ pub fn complete(mut reader: impl Read, declared: usize) -> io::Result<Vec<u8>> {
     }
     Ok(bytes)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Broken;
+    impl Read for Broken {
+        fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
+            Err(io::Error::other("injected read failure"))
+        }
+    }
+
+    #[test]
+    fn check_eof_even_after_declared_size() {
+        assert!(complete((&b"a"[..]).chain(Broken), 1).is_err());
+        assert!(complete(&b"a"[..], 2).is_err());
+        assert!(complete(&b"ab"[..], 1).is_err());
+        let mut bytes = vec![1; 65535];
+        bytes.extend_from_slice(&[0xf3, 0xa0, 0x84, 0x80]);
+        assert_eq!(complete(&bytes[..], bytes.len()).unwrap(), bytes);
+    }
+}
