@@ -1,9 +1,9 @@
 pub mod Delivery
-pub from Rattle.hidden.specs.Delivery use bucket, tally, Finished, Partition, policy, ReadThrough, paths
+pub from Rattle.runewarn.specs.Delivery use bucket, tally, Finished, Partition, policy, ReadThrough, paths
 pub mod Neighbors
-pub from Rattle.hidden.specs.Neighbors use property, skip, Found
+pub from Rattle.runewarn.specs.Neighbors use property, skip, Found
 pub mod Context
-pub from Rattle.hidden.specs.Context use Occurs, Listed, Expected, local, conjunct, joins_mongol, shape, boundary, tagged, same, Decision
+pub from Rattle.runewarn.specs.Context use Occurs, Listed, Expected, local, conjunct, joins_mongol, shape, boundary, tagged, same, Decision
 from RattleGenerated.Prelude use
     Bool, List, None, Option, Some, [], cond, eqb, false, leb, length, ltb, true, ℕ, ◌%◌, ◌/◌, ◌&&◌, ◌++◌,
     ◌+◌, ◌<◌, ◌||◌, ◌∷◌, ◌≡◌, ◌≤◌

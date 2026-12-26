@@ -1,9 +1,9 @@
 from RattleGenerated.Prelude use ThisTarget
 mod Neighbors ⦃this_target : ThisTarget⦄ where
 
-from Rattle.hidden.crate.needs use property-returns-goal, classify-returns-goal
+from Rattle.runewarn.crate.needs use property-returns-goal, classify-returns-goal
 from native.List use get_elem?-eq-get_or
-from Rattle.hidden.crate.needs use
+from Rattle.runewarn.crate.needs use
     seek-returns-in-None-goal, seek-returns-then-not-skip-goal, seek-loop-item-preserved-goal
 from RattleGenerated.Prelude use [], refl, ◌∷◌
 from std.Path use sym

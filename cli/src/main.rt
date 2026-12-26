@@ -19,8 +19,8 @@ use std::process::exit;
 
 const LIMIT: usize = 262144;
 const HELP: &str = "\
-hidden [OPTIONS] [--] PATH...
-git ls-files -z | hidden --files0 [OPTIONS]
+runewarn [OPTIONS] [--] PATH...
+git ls-files -z | runewarn --files0 [OPTIONS]
 
 Review invisible characters in UTF-8 text. Directories include dotfiles.
   --wide         add non-ASCII spacing, C1, braille blank and noncharacters
@@ -48,7 +48,7 @@ struct Options {
 fn say(text: &str) {
     let mut out = io::stdout();
     let written = out.write_all(text.as_bytes()).is_ok() && out.flush().is_ok();
-    exit(hidden::exit_code(0, written) as i32);
+    exit(runewarn::exit_code(0, written) as i32);
 }
 
 fn options() -> Result<Options, &'static str> {
@@ -68,7 +68,7 @@ fn options() -> Result<Options, &'static str> {
         match word {
             b"--" => literal = true,
             b"--help" | b"-h" => say(HELP),
-            b"--version" => say("hidden 0.1.0\n"),
+            b"--version" => say("runewarn 0.1.0\n"),
             b"--json" if matches!(opts.format, Format::Text) => opts.format = Format::Json,
             b"--sarif" if matches!(opts.format, Format::Text) => opts.format = Format::Sarif,
             b"--github" if matches!(opts.format, Format::Text) => opts.format = Format::Github,
@@ -111,14 +111,14 @@ struct Review {
     tables: Tables,
     report: Report,
     delivered: Vec<Vec<u8>>,
-    entries: Vec<hidden::Entry>,
+    entries: Vec<runewarn::Entry>,
 }
 
 fn main() {
     let opts = match options() {
         Ok(opts) => opts,
         Err(message) => {
-            let _ = writeln!(io::stderr(), "hidden: {}", message);
+            let _ = writeln!(io::stderr(), "runewarn: {}", message);
             exit(2);
         }
     };
@@ -149,19 +149,19 @@ fn run(mut opts: Options) -> io::Result<u8> {
             review.report.event(&[], &item.path, "stale", "unmatched approval, review the file again", None, "", 1)?;
         }
     }
-    let Some(state) = hidden::checked_status(&review.delivered, &review.entries, review.opts.strict,
+    let Some(state) = runewarn::checked_status(&review.delivered, &review.entries, review.opts.strict,
                                               review.opts.skip, review.report.stale != 0) else {
-        let _ = writeln!(io::stderr(), "hidden: results do not match delivered paths");
+        let _ = writeln!(io::stderr(), "runewarn: results do not match delivered paths");
         return Ok(2);
     };
     let written = review.report.finish(&review.entries, review.opts.wide, state).is_ok();
-    Ok(hidden::exit_code(state, written))
+    Ok(runewarn::exit_code(state, written))
 }
 
 impl Review {
     fn error(&mut self, path: &PathBuf, message: &str) -> io::Result<()> {
         let raw = path.as_os_str().as_bytes();
-        self.entries.push((raw.to_vec(), 0, 0, 1, hidden::ERROR));
+        self.entries.push((raw.to_vec(), 0, 0, 1, runewarn::ERROR));
         self.report.event(raw, &path_id(raw), "error", message, None, "", 1)
     }
 
@@ -198,18 +198,18 @@ impl Review {
         let bytes = input.bytes.as_slice();
         let kind = if bytes.contains(&0) {
             self.report.binary(raw, self.opts.all)?;
-            hidden::BINARY
+            runewarn::BINARY
         } else {
-            match hidden::scan(bytes, input.declared, LIMIT, self.opts.wide) {
+            match runewarn::scan(bytes, input.declared, LIMIT, self.opts.wide) {
                 None => {
                     let message = match std::str::from_utf8(bytes) {
                         Err(e) => format!("invalid UTF-8 at byte {}", e.valid_up_to()),
                         Ok(_) => format!("more than {} findings", LIMIT),
                     };
                     self.report.event(raw, &path_id(raw), "error", &message, None, "", 1)?;
-                    hidden::ERROR
+                    runewarn::ERROR
                 }
-                Some(hits) if hits.is_empty() => hidden::CLEAR,
+                Some(hits) if hits.is_empty() => runewarn::CLEAR,
                 Some(hits) => self.findings(raw, std::str::from_utf8(bytes).unwrap(), &hits)?,
             }
         };
@@ -223,7 +223,7 @@ impl Review {
         let mut cursor = 0;
         let mut line = 1;
         let mut column = 1;
-        let mut outcome = hidden::ACCEPTED;
+        let mut outcome = runewarn::ACCEPTED;
         let mut groups: HashMap<u32, usize> = HashMap::new();
         let mut examples: Vec<(Place, usize)> = Vec::new();
         for &(byte, end, code) in hits {
@@ -244,7 +244,7 @@ impl Review {
                 "allowed"
             } else {
                 self.report.review += 1;
-                outcome = hidden::REVIEW;
+                outcome = runewarn::REVIEW;
                 "review"
             };
             if !self.opts.all && kind != "review" { continue; }

@@ -1,7 +1,7 @@
 #![dialect(Rust)]
 #![targets("x86_64-linux")]
 
-use hidden::{feed, marked, scan, scan_chunks};
+use runewarn::{feed, marked, scan, scan_chunks};
 use std::fs;
 
 fn splits(bytes: &[u8], valid: bool) {
@@ -16,7 +16,7 @@ fn splits(bytes: &[u8], valid: bool) {
 fn check_file(writable: bool, size: usize, expected: Option<(Vec<u8>, usize)>) {
     let file = if writable { fs::File::create("probe") } else { fs::File::open("probe") }.unwrap();
     let mut reader = fs::logged::Reader::new(file);
-    assert!(hidden::through_eof(&mut reader, size) == expected);
+    assert!(runewarn::through_eof(&mut reader, size) == expected);
 }
 
 fn main() {
@@ -29,11 +29,11 @@ fn main() {
     check_file(false, 2, Some((vec![97, 98], 0)));
     let names = vec![vec![65], vec![65], vec![66]];
     let mut records = vec![(vec![65], 0, 0, 0, 0), (vec![65], 0, 0, 0, 0), (vec![66], 0, 0, 0, 0)];
-    assert!(hidden::accounted(&names, &records));
+    assert!(runewarn::accounted(&names, &records));
     records.swap(1, 2);
-    assert!(!hidden::accounted(&names, &records));
-    assert!(!hidden::accounted(&names[..2], &records));
-    assert!(!hidden::accounted(&names, &records[..1]));
+    assert!(!runewarn::accounted(&names, &records));
+    assert!(!runewarn::accounted(&names[..2], &records));
+    assert!(!runewarn::accounted(&names, &records[..1]));
 
     let chunks = [vec![65], vec![0xc3], vec![0x80]];
     assert!(scan_chunks(&chunks, 2, 5, true).is_none());

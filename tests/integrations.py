@@ -11,8 +11,8 @@ root = Path(sys.argv[2]).resolve()
 root.mkdir()
 bin_dir = root / "bin"
 bin_dir.mkdir()
-(bin_dir / "hidden").symlink_to(Path(sys.argv[1]).resolve())
-shutil.copy(examples / "pre-commit", bin_dir / "hidden-git")
+(bin_dir / "runewarn").symlink_to(Path(sys.argv[1]).resolve())
+shutil.copy(examples / "pre-commit", bin_dir / "runewarn-git")
 step, = [s.split("run: ", 1)[1] for s in (examples / "pull-request.yml").read_text().splitlines()
          if s.strip().startswith("run: ")]
 env = dict(PATH=f"{bin_dir}:/usr/bin:/bin", TMPDIR=str(root), HOME=str(root),
@@ -25,7 +25,7 @@ os.chdir(repo)
 def run(status, *args, data=None):
     p = subprocess.run(args, input=data, env=env, capture_output=True, timeout=15)
     assert p.returncode == status, (args, p.returncode, p.stdout, p.stderr)
-    assert not list(root.glob("hidden.*"))
+    assert not list(root.glob("runewarn.*"))
     return p.stdout + p.stderr
 
 
@@ -53,10 +53,10 @@ git("add", "-f", "src/tracked.tmp", ".gitignore")
 git("rm", "-q", "gone")
 shutil.copy(examples / "pre-commit", ".git/hooks/pre-commit")
 Path("src/tracked.tmp").write_text("a\nx\U000e0100")
-assert b"U+E0100" in run(1, "hidden", "src/tracked.tmp")
+assert b"U+E0100" in run(1, "runewarn", "src/tracked.tmp")
 files = git("ls-files", "-z")
 assert b"src/tracked.tmp\0" in files and b"untracked" not in files
-assert b"2 to review in 2 files" in run(1, "hidden", "--files0", data=files)
+assert b"2 to review in 2 files" in run(1, "runewarn", "--files0", data=files)
 assert b"clean (dicp)" in commit()
 clean = git("rev-parse", "HEAD").strip().decode()
 git("add", "-u")
@@ -94,5 +94,5 @@ os.chdir(other)
 git("init", "-q")
 Path("-test").write_text("ok")
 git("add", "--", "-test")
-assert b"clean (dicp)" in run(0, "hidden-git")
+assert b"clean (dicp)" in run(0, "runewarn-git")
 print("PATHS, manifest, staged changes and PR step passed")

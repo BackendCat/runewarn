@@ -2,8 +2,8 @@
 # Install outside the submitted tree. With two commit IDs, check a PR.
 set -euo pipefail
 export LC_ALL=C GIT_NO_REPLACE_OBJECTS=1
-scanner=$(command -v hidden) || { echo 'Install hidden on PATH' >&2; exit 2; }
-[[ $scanner == /* ]] || { echo 'Use an absolute PATH for hidden' >&2; exit 2; }
+scanner=$(command -v runewarn) || { echo 'Install runewarn on PATH' >&2; exit 2; }
+[[ $scanner == /* ]] || { echo 'Use an absolute PATH for runewarn' >&2; exit 2; }
 
 diff=(--cached)
 flags=()
@@ -13,7 +13,7 @@ if (( $# )); then
     flags=(--github)
 fi
 
-tmp=$(mktemp -d --tmpdir hidden.XXXXXXXXXX)
+tmp=$(mktemp -d --tmpdir runewarn.XXXXXXXXXX)
 trap 'find "$tmp" -depth -delete' EXIT
 mkdir "$tmp/files"
 : >"$tmp/names"

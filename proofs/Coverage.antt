@@ -1,7 +1,7 @@
 from RattleGenerated.Prelude use
     Bool, List, None, Some, [], false, length, refl, true, ℕ, ◌++◌, ◌+◌, ◌∷◌, ◌≡◌, ◌≤◌
 from Rattle.core.specs.Text.Utf8 use AreScalars, encode, encode_all
-from Rattle.hidden.specs use Answer, Clear, Span, Verdict, bounded, marked, spans
+from Rattle.runewarn.specs use Answer, Clear, Span, Verdict, bounded, marked, spans
 from std.Path use sym, ◌∙◌
 from native.List use lengths
 

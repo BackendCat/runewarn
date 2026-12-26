@@ -3,14 +3,14 @@ mod proofs ⦃this_target : ThisTarget⦄ where
 pub mod Coverage
 pub mod Neighbors
 pub mod Delivery
-from Rattle.hidden.crate.proofs.Delivery use partition, finished, paths_length
+from Rattle.runewarn.crate.proofs.Delivery use partition, finished, paths_length
 
-from Rattle.hidden.specs use JsonText, escaped, literal, marked
+from Rattle.runewarn.specs use JsonText, escaped, literal, marked
 
 from Rattle.core.specs.Lemmas.Auto use with_lists
 
-from Rattle.hidden.crate.needs use marked-returns-goal, same_path-returns-goal
-from Rattle.hidden.crate.needs use occurs-returns-goal
+from Rattle.runewarn.crate.needs use marked-returns-goal, same_path-returns-goal
+from Rattle.runewarn.crate.needs use occurs-returns-goal
 from Rattle.core.specs.Lemmas.Traits.CmpLists use list_eq_itself, same_if_list_eq
 from native.Bool use eqb
 
@@ -18,8 +18,8 @@ from RattleGenerated.Prelude use
     Bool, List, None, Some, [], cond, false, length, refl, true, ◌∷◌, ℕ, ◌++◌, ◌+◌, ◌≡◌, ◌≤◌
 from Rattle.core.specs.Text.Utf8 use IsFirst, encode
 from Rattle.core.specs.Lemmas.Text.Utf8 use took_first
-from Rattle.hidden.specs use Answer, Cut, Finish, Span, bounded, spans
-from Rattle.hidden.crate.needs use
+from Rattle.runewarn.specs use Answer, Cut, Finish, Span, bounded, spans
+from Rattle.runewarn.crate.needs use
     collect-loop-ch-preserved-goal, collect-returns-goal, collect-returns-then-len-limit-goal
 from native.List use lengths
 from std.List use append-nil, append_assoc

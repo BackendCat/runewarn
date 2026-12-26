@@ -1,4 +1,4 @@
-from Rattle.hidden.specs.Delivery use Entry, Finished, Partition, bucket, tally, paths
+from Rattle.runewarn.specs.Delivery use Entry, Finished, Partition, bucket, tally, paths
 from RattleGenerated.Prelude use List, [], refl, length, ℕ, ◌+◌, ◌∷◌, ◌≡◌, ◌≤◌
 
 pub partition : (es : List Entry) → Partition es

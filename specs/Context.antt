@@ -1,4 +1,4 @@
-from Rattle.hidden.specs.Neighbors use Found, property
+from Rattle.runewarn.specs.Neighbors use Found, property
 from std.Logic use ◌⊎◌
 from RattleGenerated.Prelude use
     Bool, List, [], ◌∷◌, cond, drop, eqb, false, leb, length, ltb, take, true, ℕ, ◌&&◌, ◌+◌, ◌-◌, ◌<◌, ◌||◌, ◌≡◌, ◌≤◌, ◌↔◌

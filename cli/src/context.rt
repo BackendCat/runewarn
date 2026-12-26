@@ -48,7 +48,7 @@ impl Tables {
     pub fn name(&self, code: u32) -> &'static str {
         match self.names.get(&code) {
             Some(name) => *name,
-            None if hidden::ignorable(code) => "RESERVED DEFAULT IGNORABLE",
+            None if runewarn::ignorable(code) => "RESERVED DEFAULT IGNORABLE",
             None => "NONCHARACTER",
         }
     }
@@ -62,6 +62,6 @@ impl Tables {
         };
         let (kinds, rest) = self.properties.split_at(0x110000);
         let (scripts, joins) = rest.split_at(0x110000);
-        hidden::classify(text.as_bytes(), rows, code, before, &text[end..], kinds, scripts, joins)
+        runewarn::classify(text.as_bytes(), rows, code, before, &text[end..], kinds, scripts, joins)
     }
 }

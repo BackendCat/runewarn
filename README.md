@@ -1,13 +1,13 @@
-# hidden
+# runewarn
 
 Review invisible characters in UTF-8 text, including comments and literals.
 The command is a static Rattle program for Linux x86-64. It writes no
 changes to the files. See [Build and test](#build-and-test) below.
 
-    hidden src/ tests/
-    hidden --wide -- file.js
-    hidden --json --all -- file.js
-    hidden --sarif --strict path/to/package
+    runewarn src/ tests/
+    runewarn --wide -- file.js
+    runewarn --json --all -- file.js
+    runewarn --sarif --strict path/to/package
 
 ## Read a result
 
@@ -53,7 +53,7 @@ walk and special files are errors. The command has no ignore language.
 For tracked paths in a stable worktree, run from its root in Bash.
 
     set -o pipefail
-    git ls-files -z | hidden --files0
+    git ls-files -z | runewarn --files0
 
 Check the whole pipeline. The scanner cannot see the status of a producer
 that closed its pipe after a complete name. Each name must end with NUL.
@@ -73,9 +73,9 @@ A file beyond either limit fails without a partial finding list.
 
 ## Commit and pull request checks
 
-Put hidden on an absolute PATH outside the submitted tree. To install
+Put runewarn on an absolute PATH outside the submitted tree. To install
 a [Git hook](examples/pre-commit) in a repository without a hook, run
-this from the hidden checkout. Keep existing hooks and custom hooksPath
+this from the runewarn checkout. Keep existing hooks and custom hooksPath
 settings intact. If you already have a hook, invoke the script from it.
 
     test ! -e /path/to/project/.git/hooks/pre-commit &&
@@ -88,12 +88,12 @@ A rename counts as a deletion and an addition. It skips deletions, fails
 on links and submodules and runs no checkout filters. An empty change
 list is scoped. Binary changes require review.
 
-For [GitHub Actions](examples/pull-request.yml), provision hidden and
-the script as hidden-git on a trusted, isolated, disposable Linux runner.
+For [GitHub Actions](examples/pull-request.yml), provision runewarn and
+the script as runewarn-git on a trusted, isolated, disposable Linux runner.
 Use complete history and the PR base and head commit IDs. The example
 runs this step from the repository root.
 
-    hidden-git "$BASE" "$HEAD"
+    runewarn-git "$BASE" "$HEAD"
 
 The script compares the merge base to the head. It scans each changed
 file in full. It emits [workflow commands](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-commands)
@@ -182,7 +182,7 @@ For example, with a JSON report saved in report.json and this exact path
 and byte offset checked by a reviewer, run
 
     jq -c '.events[] | select(.kind=="review" and .path=="sample.py" and .byte==11) | {path,byte,end,sha256}' report.json > approvals.jsonl
-    hidden --allow approvals.jsonl sample.py
+    runewarn --allow approvals.jsonl sample.py
 
 Use the same path spelling. The hash is lowercase SHA-256 over the entire
 file. Changing any byte, path or span invalidates the approval. Unmatched
@@ -229,7 +229,7 @@ Regenerate that file in each fresh checkout. No data download at runtime.
     python3 -I tools/tables.py .cache/ucd
     python3 -I tools/tables.py .cache/ucd cli/src/unicode.rt
     bazel build //cli //tests/oracle
-    bazel test //:hidden_test
+    bazel test //:runewarn_test
     B="$PWD/bazel-bin/cli/cli"
     "$B" --help
     python3 -I tests/judge.py .cache/ucd "$B" .cache/judge bazel-bin/tests/oracle/oracle

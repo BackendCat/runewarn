@@ -14,14 +14,14 @@ fi
 program=${2:-bazel-bin/cli/cli}
 info=$(file -bL "$program")
 [[ $info == *x86-64* && $info == *static* ]] || { echo "Expected a static x86-64 executable" >&2; exit 1; }
-[[ $("$program" --version) == "hidden $version" ]] || { echo "Version mismatch" >&2; exit 1; }
-name=hidden-$version-linux-x86_64
+[[ $("$program" --version) == "runewarn $version" ]] || { echo "Version mismatch" >&2; exit 1; }
+name=runewarn-$version-linux-x86_64
 out=.scratch/release
 umask 022
 mkdir -p "$out"
 mkdir "$out/$name"
-install -m 755 "$program" "$out/$name/hidden"
-install -m 755 examples/pre-commit "$out/$name/hidden-git"
+install -m 755 "$program" "$out/$name/runewarn"
+install -m 755 examples/pre-commit "$out/$name/runewarn-git"
 install -m 644 LICENSE README.md "$out/$name/"
 tools/licenses.sh >"$out/$name/LICENSES-OF-OTHERS.txt"
 committed=$(git log -1 --format=%ct)

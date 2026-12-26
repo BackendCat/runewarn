@@ -4,9 +4,9 @@ permissions:
   contents: read
 jobs:
   changed:
-    # Use an ephemeral runner image with trusted copies of hidden and
-    # examples/pre-commit (installed as hidden-git) on its absolute PATH.
-    runs-on: [self-hosted, linux, x64, hidden]
+    # Use an ephemeral runner image with trusted copies of runewarn and
+    # examples/pre-commit (installed as runewarn-git) on its absolute PATH.
+    runs-on: [self-hosted, linux, x64, runewarn]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -18,4 +18,4 @@ jobs:
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
-        run: hidden-git "$BASE" "$HEAD"
+        run: runewarn-git "$BASE" "$HEAD"

@@ -29,7 +29,7 @@ pub fn read(path: &PathBuf) -> Result<Input, &'static str> {
     if declared > MAX_BYTES { return Err("over 128 MiB"); }
 
     let mut reader = Reader::new(file);
-    let (bytes, last) = hidden::through_eof(&mut reader, declared).ok_or("read failed or size changed")?;
+    let (bytes, last) = runewarn::through_eof(&mut reader, declared).ok_or("read failed or size changed")?;
     if stamp(&reader.into_inner())? != start { return Err("changed during read"); }
     Ok(Input { bytes, declared, last })
 }
