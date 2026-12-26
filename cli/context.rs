@@ -5,11 +5,7 @@ const PROPS: &[u8; 3 * 0x110000] = include_bytes!(concat!(env!("OUT_DIR"), "/pro
 const WORDS: &str = include_str!(concat!(env!("OUT_DIR"), "/sequences"));
 const NAMES: &str = include_str!(concat!(env!("OUT_DIR"), "/names"));
 
-struct Row {
-    back: usize,
-    form: u8,
-    bytes: &'static [u8],
-}
+type Row = (usize, u8, Vec<u8>);
 
 pub struct Tables {
     names: HashMap<u32, &'static str>,
@@ -23,11 +19,11 @@ impl Tables {
             let mut fields = line.split('\t');
             let mut number = || fields.next().unwrap().parse::<u32>().unwrap();
             let key = (number(), number());
-            rows.entry(key).or_default().push(Row {
-                back: number() as usize,
-                form: number() as u8,
-                bytes: fields.next().unwrap().as_bytes(),
-            });
+            rows.entry(key).or_default().push((
+                number() as usize,
+                number() as u8,
+                fields.next().unwrap().as_bytes().to_vec(),
+            ));
         }
         let names = NAMES
             .lines()
@@ -53,18 +49,11 @@ impl Tables {
         let mut preceding = before.chars().rev();
         let left = scalar(preceding.next());
         let right = scalar(after.chars().next());
-        if let Some(rows) = self.rows.get(&(code, left)) {
-            let form = shape(scalar(preceding.next()), right);
-            if rows
-                .iter()
-                .any(|r| scan::listed(text.as_bytes(), at, r.bytes, r.back, r.form, form))
-            {
-                return true;
-            }
-        }
+        let rows = self.rows.get(&(code, left)).map_or(&[][..], Vec::as_slice);
+        let form = shape(scalar(preceding.next()), right);
 
         let mut joining = left;
-        let mut indic = false;
+        let mut indic = (0, 0, 0, false);
         if matches!(code, 0x200c | 0x200d) {
             joining = before
                 .chars()
@@ -75,15 +64,21 @@ impl Tables {
             indic = conjunct(before, after, code);
         }
         let same = script(joining) != 0 && script(joining) == script(right);
-        scan::local(
-            code,
+        scan::expected(
+            text.as_bytes(),
             at,
+            rows,
+            form,
+            code,
             left,
             right,
             join(joining),
             join(right),
             same,
-            indic,
+            indic.0,
+            indic.1,
+            indic.2,
+            indic.3,
         )
     }
 }
@@ -122,7 +117,7 @@ fn shape(prev: u32, next: u32) -> u8 {
 }
 
 // A conservative subset of UTS 39 A2 and B. Never skip a hidden mark.
-fn conjunct(before: &str, after: &str, code: u32) -> bool {
+fn conjunct(before: &str, after: &str, code: u32) -> (u8, u8, u8, bool) {
     let mut left = before.chars().rev().map(u32::from);
     let v = left.find(|&c| kind(c) != b'N').unwrap_or(0);
     let base = left.find(|&c| !matches!(kind(c), b'M' | b'N')).unwrap_or(0);
@@ -137,7 +132,7 @@ fn conjunct(before: &str, after: &str, code: u32) -> bool {
             b.is_ascii_whitespace() || (b.is_ascii_punctuation() && b != b'_')
         });
     let virama = if kind(v) == b'V' { script(v) } else { 0 };
-    scan::conjunct(code, letter(base), virama, letter(following), boundary)
+    (letter(base), virama, letter(following), boundary)
 }
 
 #[cfg(test)]

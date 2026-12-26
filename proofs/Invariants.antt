@@ -1,10 +1,10 @@
 from RattleGenerated.Prelude use ThisTarget
 mod invariants ⦃this_target : ThisTarget⦄ where
 
-from Rattle.hidden.crate.given use collect-given, scan_chunks-given
-from Rattle.hidden.specs use Walk, flatten
+from Rattle.hidden.crate.given use expected-given, collect-given, scan_chunks-given
+from Rattle.hidden.specs use Expected, Walk, flatten
 from native.List use length
-from RattleGenerated.Prelude use ◌++◌, ◌≡◌
+from RattleGenerated.Prelude use ◌++◌, ◌≡◌, ◌↔◌
 
 abbrev pub collect {𝓁} : collect-given {𝓁, _}
 collect = record {
@@ -15,4 +15,12 @@ collect = record {
 abbrev pub scan_chunks {𝓁} : scan_chunks-given {𝓁, _}
 scan_chunks = record {
     loop-chunk = λ now. now.pending ++ flatten now.chunk-iterator ≡ flatten now.chunks.now;
+}
+
+
+abbrev pub expected {𝓁} : expected-given {𝓁, _}
+expected = record {
+    loop-row = λ now.
+        Expected now.bytes.now now.at now.row-iterator now.shape now.fallback
+        ↔ Expected now.bytes.now now.at now.rows.now now.shape now.fallback;
 }

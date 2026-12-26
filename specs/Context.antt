@@ -1,5 +1,6 @@
+from std.Logic use ◌⊎◌
 from RattleGenerated.Prelude use
-    Bool, List, drop, eqb, false, leb, length, ltb, take, true, ℕ, ◌&&◌, ◌+◌, ◌-◌, ◌<◌, ◌||◌, ◌≡◌, ◌≤◌
+    Bool, List, [], ◌∷◌, drop, eqb, false, leb, length, ltb, take, true, ℕ, ◌&&◌, ◌+◌, ◌-◌, ◌<◌, ◌||◌, ◌≡◌, ◌≤◌
 
 -- The position within a listed sequence belongs to that row, even when
 -- the same scalar occurs several times in the sequence.
@@ -31,3 +32,12 @@ conjunct c base virama following boundary =
 abbrev pub Listed : List ℕ → ℕ → List ℕ → ℕ → ℕ → ℕ → Type 0
 Listed bytes at row back form shape =
     ((eqb form 0 || eqb form shape) ≡ true) × Occurs bytes at row back
+
+
+abbrev pub Row : Type 0
+Row = ℕ × ℕ × List ℕ
+
+abbrev pub Expected : List ℕ → ℕ → List Row → ℕ → Bool → Type 0
+Expected _ _ [] _ fallback = fallback ≡ true
+Expected bytes at ((back, form, row) ∷ rest) shape fallback =
+    Listed bytes at row back form shape ⊎ Expected bytes at rest shape fallback

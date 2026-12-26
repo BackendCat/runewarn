@@ -1,5 +1,5 @@
 pub mod Context
-pub from Rattle.hidden.specs.Context use Occurs, Listed, local, conjunct
+pub from Rattle.hidden.specs.Context use Occurs, Listed, Expected, local, conjunct
 from RattleGenerated.Prelude use
     Bool, List, None, Option, Some, [], cond, eqb, false, leb, length, ltb, true, ℕ, ◌%◌, ◌&&◌, ◌++◌,
     ◌+◌, ◌<◌, ◌||◌, ◌∷◌, ◌≡◌, ◌≤◌

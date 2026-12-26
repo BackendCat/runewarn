@@ -136,3 +136,16 @@ pub fn listed(bytes: &[u8], at: usize, row: &[u8], back: usize, form: u8, shape:
 {
     (form == 0 || form == shape) && occurs(bytes, at, row, back)
 }
+
+pub fn expected(bytes: &[u8], at: usize, rows: &[(usize, u8, Vec<u8>)], shape: u8, c: u32, left: u32, right: u32, jl: u8, jr: u8, same: bool, base: u8, virama: u8, following: u8, boundary: bool) -> bool
+    ensures { (result ≡ true) ↔ specs.Expected bytes.now at rows.now shape (specs.local c at left right jl jr same (specs.conjunct c base virama following boundary)) }
+{
+    let indic = conjunct(c, base, virama, following, boundary);
+    let fallback = local(c, at, left, right, jl, jr, same, indic);
+    for row in rows {
+        if listed(bytes, at, row.2.as_slice(), row.0, row.1, shape) {
+            return true;
+        }
+    }
+    fallback
+}
