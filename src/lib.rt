@@ -149,3 +149,35 @@ pub fn expected(bytes: &[u8], at: usize, rows: &[(usize, u8, Vec<u8>)], shape: u
     }
     fallback
 }
+
+pub fn property(table: &[u8], c: u32) -> u8
+    ensures { result ≡ specs.property table.now c }
+{
+    let index = c as usize;
+    if index < table.len() { table[index] } else { 0 }
+}
+
+fn skip(mode: u8, kind: u8, join: u8) -> bool
+    ensures { result ≡ specs.skip mode kind join }
+{
+    (mode == 1 && kind == b'N')
+        || ((mode == 2 || (mode == 3 && join == b'T')) && (kind == b'M' || kind == b'N'))
+}
+
+pub fn seek<'a>(text: &'a str, rev: bool, mode: u8, kinds: &[u8], joins: &[u8]) -> (u32, &'a str)
+    ensures { specs.Found rev mode kinds.now joins.now text.now result.0 result.1.now }
+{
+    let mut chars = text.chars();
+    loop {
+        let item = if rev { chars.next_back() } else { chars.next() };
+        match item {
+            None => return (0, chars.as_str()),
+            Some(ch) => {
+                let c = ch as u32;
+                if !skip(mode, property(kinds, c), property(joins, c)) {
+                    return (c, chars.as_str());
+                }
+            }
+        }
+    }
+}

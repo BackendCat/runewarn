@@ -1,0 +1,26 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Neighbors ⦃this_target : ThisTarget⦄ where
+
+from Rattle.hidden.crate.needs use property-returns-goal
+from native.List use get_elem?-eq-get_or
+from Rattle.hidden.crate.needs use
+    seek-returns-in-None-goal, seek-returns-then-not-skip-goal, seek-loop-item-preserved-goal
+from RattleGenerated.Prelude use [], refl, ◌∷◌
+from std.Logic use inl, inr
+
+pub seek-returns-in-None {𝓁} : seek-returns-in-None-goal {𝓁}
+seek-returns-in-None known =
+    known.loop-item.invariant 0 known.as_str.result.now ([], [], grind, inl (refl, refl, grind))
+
+pub seek-returns-then-not-skip {𝓁} : seek-returns-then-not-skip-goal {𝓁}
+seek-returns-then-not-skip known =
+    known.loop-item.invariant known.c.result known.as_str-then-not-skip.result.now
+        ([], known.loop-item.chars, refl, inr (grind, grind))
+
+pub seek-loop-item-preserved {𝓁} : seek-loop-item-preserved-goal {𝓁}
+seek-loop-item-preserved known c rest (skipped, at, passed, end) =
+    known.loop-item.invariant c rest
+        (known.c.result ∷ skipped, at, (known.if-rev.chars, grind, grind, passed), end)
+
+pub property-returns {𝓁} : property-returns-goal {𝓁}
+property-returns known = grind get_elem?-eq-get_or
