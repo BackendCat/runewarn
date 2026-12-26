@@ -1,0 +1,51 @@
+from RattleGenerated.Prelude use
+    Bool, List, None, Option, Some, [], cond, eqb, false, leb, length, ltb, true, ℕ, ◌%◌, ◌&&◌, ◌++◌,
+    ◌+◌, ◌<◌, ◌||◌, ◌∷◌, ◌≡◌, ◌≤◌
+from Rattle.core.specs.Text.Utf8 use AreScalars, IsUtf8, encode, encode_all
+
+abbrev pub between : ℕ → ℕ → ℕ → Bool
+between c a b = leb a c && leb c b
+
+-- Unicode 18.0, DerivedCoreProperties. Keep the property independent of review policy.
+abbrev pub ignorable : ℕ → Bool
+ignorable c =
+    eqb c 0xad || eqb c 0x34f || eqb c 0x61c || between c 0x115f 0x1160
+    || between c 0x17b4 0x17b5 || between c 0x180b 0x180f || between c 0x200b 0x200f
+    || between c 0x202a 0x202e || between c 0x2060 0x206f || eqb c 0x3164
+    || between c 0xfe00 0xfe0f || eqb c 0xfeff || eqb c 0xffa0 || between c 0xfff0 0xfff8
+    || between c 0x1bca0 0x1bca3 || between c 0x1d173 0x1d17a || between c 0xe0000 0xe0fff
+
+abbrev pub extra : ℕ → Bool
+extra c =
+    between c 0x80 0xa0 || eqb c 0x1680 || between c 0x2000 0x200a || between c 0x2028 0x2029
+    || eqb c 0x202f || eqb c 0x205f || eqb c 0x2800 || eqb c 0x3000
+    || between c 0xfdd0 0xfdef || leb 0xfffe (c % 0x10000)
+
+unfoldable pub marked : Bool → ℕ → Bool
+marked wide c = ignorable c || (wide && extra c)
+
+abbrev pub Span : Type 0
+Span = ℕ × ℕ × ℕ
+
+abbrev pub spans : Bool → ℕ → List ℕ → List Span
+spans _ _ [] = []
+spans wide start (c ∷ rest) =
+    let end = start + length (encode c) in
+    cond (marked wide c) [ (start, end, c) ] [] ++ spans wide end rest
+
+abbrev pub Answer : Type 0
+Answer = Option (List Span)
+
+abbrev pub bounded : ℕ → List Span → Answer
+bounded limit hits = cond (leb (length hits) limit) (Some hits) None
+
+-- Quantify over every encoding witness. No decoder belongs in this definition.
+abbrev pub Finish : Bool → ℕ → ℕ → List Span → List ℕ → Answer → Type 0
+Finish wide limit at seen bytes answer =
+    (xs : List ℕ) → AreScalars xs → bytes ≡ encode_all xs
+    → answer ≡ bounded limit (seen ++ spans wide at xs)
+
+abbrev pub Verdict : Bool → ℕ → ℕ → List ℕ → Answer → Type 0
+Verdict wide limit declared bytes answer =
+    (declared ≡ length bytes → Finish wide limit 0 [] bytes answer)
+    × ((hits : List Span) → answer ≡ Some hits → (declared ≡ length bytes) × IsUtf8 bytes)

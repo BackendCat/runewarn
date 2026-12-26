@@ -1,0 +1,28 @@
+#![targets("x86_64-linux")]
+#![total]
+
+pub fn ignorable(c: u32) -> bool
+    ensures { result ≡ specs.ignorable c }
+{
+    c == 0xad || c == 0x34f || c == 0x61c || (0x115f <= c && c <= 0x1160)
+        || (0x17b4 <= c && c <= 0x17b5) || (0x180b <= c && c <= 0x180f)
+        || (0x200b <= c && c <= 0x200f) || (0x202a <= c && c <= 0x202e)
+        || (0x2060 <= c && c <= 0x206f) || c == 0x3164 || (0xfe00 <= c && c <= 0xfe0f)
+        || c == 0xfeff || c == 0xffa0 || (0xfff0 <= c && c <= 0xfff8)
+        || (0x1bca0 <= c && c <= 0x1bca3) || (0x1d173 <= c && c <= 0x1d17a)
+        || (0xe0000 <= c && c <= 0xe0fff)
+}
+
+fn extra(c: u32) -> bool
+    ensures { result ≡ specs.extra c }
+{
+    (0x80 <= c && c <= 0xa0) || c == 0x1680 || (0x2000 <= c && c <= 0x200a)
+        || (0x2028 <= c && c <= 0x2029) || c == 0x202f || c == 0x205f || c == 0x2800
+        || c == 0x3000 || (0xfdd0 <= c && c <= 0xfdef) || c % 0x10000 >= 0xfffe
+}
+
+pub fn marked(wide: bool, c: u32) -> bool
+    ensures { result ≡ specs.marked wide c }
+{
+    ignorable(c) || (wide && extra(c))
+}

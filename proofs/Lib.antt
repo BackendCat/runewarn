@@ -1,0 +1,12 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.hidden.specs use marked
+
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+
+from Rattle.hidden.crate.needs use marked-returns-goal
+
+pub marked-returns {𝓁} : marked-returns-goal {𝓁}
+unfolding marked
+marked-returns known = grind_qf
