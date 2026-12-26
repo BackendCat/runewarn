@@ -5,7 +5,7 @@ pub from Rattle.hidden.specs.Neighbors use property, skip, Found
 pub mod Context
 pub from Rattle.hidden.specs.Context use Occurs, Listed, Expected, local, conjunct, joins_mongol, shape, boundary, tagged, same, Decision
 from RattleGenerated.Prelude use
-    Bool, List, None, Option, Some, [], cond, eqb, false, leb, length, ltb, true, ℕ, ◌%◌, ◌&&◌, ◌++◌,
+    Bool, List, None, Option, Some, [], cond, eqb, false, leb, length, ltb, true, ℕ, ◌%◌, ◌/◌, ◌&&◌, ◌++◌,
     ◌+◌, ◌<◌, ◌||◌, ◌∷◌, ◌≡◌, ◌≤◌
 from Rattle.core.specs.Text.Utf8 use AreScalars, IsUtf8, encode, encode_all
 
@@ -75,3 +75,18 @@ abbrev pub Clear : Bool → List ℕ → Type 0
 Clear _ [] = Unit {0}
 Clear wide (c ∷ rest) = (marked wide c ≡ false) × Clear wide rest
 
+
+abbrev pub literal : ℕ → Bool
+literal b =
+    between b 65 90 || between b 97 122 || between b 48 57 || between b 45 47 || eqb b 95
+
+abbrev pub hex : ℕ → ℕ
+hex b = cond (ltb (b % 16) 10) (48 + b % 16) (55 + b % 16)
+
+abbrev pub escaped : List ℕ → List ℕ
+escaped [] = []
+escaped (b ∷ rest) = cond (literal b) [ b ] [ 37, hex (b / 16), hex b ] ++ escaped rest
+
+abbrev pub JsonText : List ℕ → Type 0
+JsonText [] = Unit {0}
+JsonText (b ∷ rest) = (34 < b) × (eqb b 92 ≡ false) × (b < 127) × JsonText rest

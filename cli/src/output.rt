@@ -24,15 +24,7 @@ pub struct Place {
 }
 
 pub fn path_id(bytes: &[u8]) -> String {
-    let mut path = String::new();
-    for &b in bytes {
-        if b.is_ascii_alphanumeric() || b"/._-".contains(&b) {
-            path.push(b as char);
-        } else {
-            path.push_str(&format!("%{b:02X}"));
-        }
-    }
-    path
+    String::from_utf8(hidden::escape(bytes)).unwrap()
 }
 
 // A runner decodes these escapes once. Invalid UTF-8 has no runner file name.

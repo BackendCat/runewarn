@@ -343,3 +343,34 @@ pub fn accounted(names: &[Vec<u8>], entries: &[Entry]) -> bool
     }
     pending.next().is_none()
 }
+
+fn literal(b: u8) -> bool
+    ensures { result ≡ specs.literal b }
+{
+    (b'A' <= b && b <= b'Z') || (b'a' <= b && b <= b'z') || (b'0' <= b && b <= b'9')
+        || b == b'/' || b == b'.' || b == b'-' || b == b'_'
+}
+
+fn hex(b: u8) -> u8
+    ensures { result ≡ specs.hex b }
+{
+    let n = b % 16;
+    if n < 10 { b'0' + n } else { b'A' + (n - 10) }
+}
+
+pub fn escape(path: &[u8]) -> Vec<u8>
+    ensures { result ≡ specs.escaped path.now }
+{
+    let mut out = Vec::new();
+    for byte in path {
+        let b = *byte;
+        if literal(b) {
+            out.push(b);
+        } else {
+            out.push(b'%');
+            out.push(hex(b / 16));
+            out.push(hex(b));
+        }
+    }
+    out
+}

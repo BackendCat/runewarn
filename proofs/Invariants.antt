@@ -1,8 +1,8 @@
 from RattleGenerated.Prelude use ThisTarget
 mod invariants ⦃this_target : ThisTarget⦄ where
 
-from Rattle.hidden.crate.given use count-given, accounted-given
-from Rattle.hidden.specs use tally, paths
+from Rattle.hidden.crate.given use count-given, accounted-given, escape-given
+from Rattle.hidden.specs use tally, paths, escaped
 from RattleGenerated.Prelude use ◌+◌, ◌≤◌
 from Rattle.hidden.crate.given use seek-given, expected-given, collect-given, scan_chunks-given
 from Rattle.hidden.specs use Found, Expected, Walk, flatten
@@ -49,4 +49,9 @@ abbrev pub accounted {𝓁} : accounted-given {𝓁, _}
 accounted = record {
     loop-entry = λ now.
         (now.names.now ≡ paths now.entries.now) ↔ (now.pending ≡ paths now.entry-iterator);
+}
+
+abbrev pub escape {𝓁} : escape-given {𝓁, _}
+escape = record {
+    loop-byte = λ now. now.out ++ escaped now.byte-iterator ≡ escaped now.path.now;
 }

@@ -120,7 +120,7 @@ assert manifest(2, b"plain\0missing\0binary\0plain\0")["status"] == "incomplete"
 for names in [b"plain", b"plain\0\0", b"\0"]:
     assert manifest(2, names) is None
 
-from urllib.parse import unquote_to_bytes
+from urllib.parse import quote_from_bytes, unquote_to_bytes
 
 for raw in [b'--help', b'%"\\\x01\t\n\r\x1b\xff?#:,', b'::warning file=X::', b'abc\xe2\x80\xae', b' #[]@']:
     put(os.fsdecode(raw), "\n\u202e")
@@ -131,6 +131,15 @@ for raw in [b'--help', b'%"\\\x01\t\n\r\x1b\xff?#:,', b'::warning file=X::', b'a
     place = result["locations"][0]["physicalLocation"]
     assert unquote_to_bytes(place["artifactLocation"]["uri"]) == raw
     assert result["properties"] == event and place["region"]["startLine"] == 2
+
+# Every Linux name byte except slash and NUL. Tilde is escaped too.
+raw = bytes(b for b in range(1, 256) if b != 47)
+put(os.fsdecode(raw), "\u202e")
+encoded = quote_from_bytes(raw).replace("~", "%7E")
+event, = manifest(1, raw + b"\0")["events"]
+assert event["path"] == encoded
+result, = manifest(1, raw + b"\0", "--sarif")["runs"][0]["results"]
+assert result["locations"][0]["physicalLocation"]["artifactLocation"]["uri"] == encoded
 
 for cp in [0x202e, 0xe0100, 0xfe00, 0xe007f, 0x3164, 0xffa0, 0x200b, 0x200c, 0x200d]:
     put("source", "name" + chr(cp) + "more")

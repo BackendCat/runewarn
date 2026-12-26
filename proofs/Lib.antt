@@ -5,7 +5,7 @@ pub mod Neighbors
 pub mod Delivery
 from Rattle.hidden.crate.proofs.Delivery use partition, finished
 
-from Rattle.hidden.specs use marked
+from Rattle.hidden.specs use JsonText, escaped, literal, marked
 
 from Rattle.core.specs.Lemmas.Auto use with_lists
 
@@ -96,3 +96,14 @@ pub same_path-returns {𝓁} : same_path-returns-goal {𝓁}
 same_path-returns known =
     (λ yes. same_if_list_eq eqb known.args.x.now known.args.y.now grind_qf (λ x y same. grind_qf),
      λ same. grind_qf (list_eq_itself eqb known.args.y.now (λ x. grind_qf)))
+
+json_step : (b : ℕ) (rest : List ℕ) (flag : Bool) → literal b ≡ flag
+    → JsonText (escaped rest) → JsonText (escaped (b ∷ rest))
+json_step b rest true same tail =
+    rw same (grind, grind, grind, tail)
+json_step b rest false same tail =
+    rw same (grind, grind, grind, (grind, grind, grind, (grind, grind, grind, tail)))
+
+pub json_text : (path : List ℕ) → JsonText (escaped path)
+json_text [] = tt
+json_text (b ∷ rest) = json_step b rest (literal b) refl (json_text rest)
