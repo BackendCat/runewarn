@@ -5,10 +5,10 @@ A change can contain characters that no reviewer sees: one makes two names diffe
 
 [![proved build](https://github.com/BackendCat/runewarn/actions/workflows/proved.yml/badge.svg)](https://github.com/BackendCat/runewarn/actions/workflows/proved.yml)
 [![Rattle at 3237c14](https://img.shields.io/badge/Rattle-3237c14-5cc8b8)](https://github.com/anthropics/rattle/tree/3237c1496bb7566637d2bacf51c67d8c984d4e56)
-[![Linux x86-64](https://img.shields.io/badge/platform-x86--64%20Linux-e9a93c)](#install)
+[![Linux and macOS](https://img.shields.io/badge/platform-Linux%20%7C%20macOS-e9a93c)](#install)
 [![MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-It runs on x86-64 Linux with AVX2 (`grep -c avx2 /proc/cpuinfo` prints more than 0).
+The hook and Action use the proved x86-64 Linux build with AVX2.
 It is written in Rattle, a language in which properties of a program can be proved. You need no compiler.
 
 ## Example
@@ -39,6 +39,14 @@ exit 1
 If such a character is meant, write it as an escape: `"ad\u200Bmin"`.
 
 ## Install
+
+The proved build is for x86-64 Linux with AVX2.
+[Mac, ARM Linux and older PCs](docs/portable.md) have optional `-unproved` downloads.
+Unproved means this build lacks Rattle's compiler proof.
+For these files set `file` as in [Download and check](docs/portable.md#download-and-check), then run
+`gh attestation verify "$file" --repo BackendCat/runewarn --source-ref refs/tags/v0.2.0 --signer-workflow BackendCat/runewarn/.github/workflows/unproved.yml`.
+
+### Proved build
 
 In Bash. The checksum comes from the tag, not from the release.
 

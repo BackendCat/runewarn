@@ -2,14 +2,18 @@
 
 ## 0.2.0 - 2026-12-26
 
-- A small file can no longer hold up a check. A made-up one of 390 KB with
+- Add optional unproved archives for Apple silicon, Intel Macs, ARM64 Linux
+  and older x86-64 Linux processors. See [installation](docs/portable.md).
+- The proved x86-64 Linux archive ships independently.
+- Avoid repeated scans of long lines with order marks and of line ranges. A made-up one of 390 KB with
   order marks took 34 seconds, and one of 1 MB with every other line changed
   11 seconds. JSON for 790 KB of marks at a long path took 1 GB, and such a file
   gives exit 2 now.
+
 - Use the scanner's --wide with runewarn-git to find nonbreaking spaces on
   added lines. Select source paths to keep intentional spacing in translations.
 - Text and GitHub annotations give one example of each reason on a mixed
-  line. JSON, SARIF, the default set and exit rules are unchanged.
+  line. JSON and SARIF keep their format. The default set is unchanged.
 - On GitHub, get a notice when Git may start treating a file as binary.
 
 ## 0.1.0 - 2026-12-26
