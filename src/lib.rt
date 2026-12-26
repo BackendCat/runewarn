@@ -240,3 +240,68 @@ pub fn classify(bytes: &[u8], rows: &[(usize, u8, Vec<u8>)], c: u32, before: &st
         tagged(kinds, scripts, base.0, b'L'), tagged(kinds, scripts, v.0, b'V'),
         tagged(kinds, scripts, next.0, b'L'), boundary(right.0))
 }
+
+// Keep the name with its evidence, including failed and repeated deliveries.
+pub type Entry = (Vec<u8>, usize, usize, usize, u8);
+pub const CLEAR: u8 = 0;
+pub const ACCEPTED: u8 = 1;
+pub const REVIEW: u8 = 2;
+pub const BINARY: u8 = 3;
+pub const ERROR: u8 = 4;
+
+fn bucket(entry: &Entry) -> u8
+    ensures { result ≡ specs.bucket entry.now }
+{
+    if entry.3 == 0 && entry.1 == entry.2 && entry.4 < ERROR { entry.4 } else { ERROR }
+}
+
+fn count(entries: &[Entry], kind: u8) -> usize
+    ensures { result ≡ specs.tally kind entries.now }
+{
+    let mut found = 0usize;
+    for entry in entries {
+        if bucket(entry) == kind {
+            found += 1;
+        }
+    }
+    found
+}
+
+pub fn totals(entries: &[Entry]) -> (usize, usize, usize, usize, usize)
+    ensures {
+        result ≡ (specs.tally 0 entries.now, specs.tally 1 entries.now,
+            specs.tally 2 entries.now, specs.tally 3 entries.now, specs.tally 4 entries.now)
+    }
+    ensures partition { result.0 + result.1 + result.2 + result.3 + result.4 ≡ length entries.now }
+{
+    (count(entries, CLEAR), count(entries, ACCEPTED), count(entries, REVIEW),
+        count(entries, BINARY), count(entries, ERROR))
+}
+
+// 0 clean, 1 review, 2 incomplete, 3 scoped, 4 accepted.
+pub fn status(entries: &[Entry], strict: bool, skip: bool, stale: bool) -> u8
+    ensures {
+        result ≡ specs.policy (length entries.now) (specs.tally 0 entries.now)
+            (specs.tally 2 entries.now) (specs.tally 3 entries.now) (specs.tally 4 entries.now) strict skip stale
+    }
+    ensures clean { result ≡ 0 → (0 < length entries.now) × specs.Finished entries.now }
+{
+    let (clean, _, review, binary, errors) = totals(entries);
+    if errors > 0 {
+        return 2;
+    }
+    if stale || review > 0 || (!skip && binary > 0)
+        || (strict && (entries.is_empty() || clean != entries.len())) {
+        return 1;
+    }
+    if entries.is_empty() || binary > 0 {
+        return 3;
+    }
+    if clean == entries.len() { 0 } else { 4 }
+}
+
+pub fn exit_code(state: u8, written: bool) -> u8
+    ensures { result ≡ cond written (cond (eqb state 1) 1 (cond (eqb state 2) 2 0)) 2 }
+{
+    if !written || state == 2 { 2 } else if state == 1 { 1 } else { 0 }
+}

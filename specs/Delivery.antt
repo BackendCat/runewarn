@@ -1,0 +1,32 @@
+from RattleGenerated.Prelude use
+    Bool, List, [], cond, eqb, false, length, ltb, not, true, ℕ, ◌&&◌, ◌+◌, ◌<◌, ◌||◌, ◌∷◌, ◌≡◌, ◌≤◌
+
+-- Path bytes, declared size, accumulated size, final read count and scan outcome.
+-- Repeated names are separate deliveries. A failed read has no zero count.
+abbrev pub Entry : Type 0
+Entry = List ℕ × ℕ × ℕ × ℕ × ℕ
+
+abbrev pub complete : Entry → Bool
+complete e = eqb e.3 0 && eqb e.1 e.2
+
+abbrev pub bucket : Entry → ℕ
+bucket e = cond (complete e && ltb e.4 4) e.4 4
+
+abbrev pub tally : ℕ → List Entry → ℕ
+tally _ [] = 0
+tally k (e ∷ es) = cond (eqb (bucket e) k) 1 0 + tally k es
+
+abbrev pub Finished : List Entry → Type 0
+Finished [] = Unit {0}
+Finished (e ∷ es) = (e.3 ≡ 0) × (e.1 ≡ e.2) × (e.4 ≡ 0) × Finished es
+
+abbrev pub Partition : List Entry → Type 0
+Partition es = tally 0 es + tally 1 es + tally 2 es + tally 3 es + tally 4 es ≡ length es
+
+abbrev pub policy : ℕ → ℕ → ℕ → ℕ → ℕ → Bool → Bool → Bool → ℕ
+policy total clean review binary errors strict skip stale =
+    cond (ltb 0 errors) 2
+    (cond (stale || ltb 0 review || (not skip && ltb 0 binary)
+           || (strict && (eqb total 0 || not (eqb clean total)))) 1
+    (cond (eqb total 0 || ltb 0 binary) 3
+    (cond (eqb clean total) 0 4)))

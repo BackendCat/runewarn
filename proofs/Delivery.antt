@@ -1,0 +1,12 @@
+from Rattle.hidden.specs.Delivery use Entry, Finished, Partition, bucket, tally
+from RattleGenerated.Prelude use List, [], refl, length, ℕ, ◌+◌, ◌∷◌, ◌≡◌, ◌≤◌
+
+pub partition : (es : List Entry) → Partition es
+partition [] = refl
+partition (e ∷ es) = grind (partition es)
+
+pub finished : (es : List Entry) → tally 0 es ≡ length es → Finished es
+finished [] _ = tt
+finished (e ∷ es) full =
+    let all : Partition es = partition es in
+    (grind, grind, grind, finished es (grind all))
