@@ -167,10 +167,10 @@ impl<W: Write> Output<W> {
             Format::Text => writeln!(self.sink,
                 "{status} ({profile})  {} text, {} review in {} files, {} expected, {} allowed, {} binary, {} ignored, {} errors, {} stale",
                 c.text, c.review, c.review_files, c.expected, c.allowed, c.binary, c.ignored, c.errors, c.stale)?,
-            Format::Json => write!(self.sink, "],\"profile\":\"{profile}\",\"status\":\"{status}\",\"counts\":{}}}\n",
+            Format::Json => writeln!(self.sink, "],\"profile\":\"{profile}\",\"status\":\"{status}\",\"counts\":{}}}",
                 serde_json::to_string(c)?)?,
-            Format::Sarif => write!(self.sink,
-                "],\"properties\":{{\"profile\":\"{profile}\",\"status\":\"{status}\",\"counts\":{}}}}}]}}\n",
+            Format::Sarif => writeln!(self.sink,
+                "],\"properties\":{{\"profile\":\"{profile}\",\"status\":\"{status}\",\"counts\":{}}}}}]}}",
                 serde_json::to_string(c)?)?,
         }
         self.sink.flush()?;
