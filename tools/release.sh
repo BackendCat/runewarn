@@ -1,33 +1,50 @@
-#!/usr/bin/env bash
-# Stage a local archive. Usage is tools/release.sh VERSION [PROGRAM].
+#!/bin/bash
+# Makes the archive of a release in .scratch/release/ and beside it its SHA-256. This publishes nothing.
+# Usage: tools/release.sh VERSION [PROGRAM]
+# PROGRAM is what a build with all proofs made. Without it, that build is done first.
+# scripts/release.sha256 has to name this archive before the tag is set, so nothing in the archive may depend on that file or on
+# the commit: the times in it are the date of the version in CHANGELOG.md.
 set -euo pipefail
+
 cd "$(dirname "$0")/.."
-version=${1:?supply a version}
-[[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && $# -le 2 ]] || exit 2
-[[ -s LICENSE ]] || { echo "Missing project LICENSE" >&2; exit 1; }
-status=$(git status --porcelain)
-[[ -z $status ]] || { echo "Commit the inputs before staging" >&2; exit 1; }
-if (( $# == 1 )); then
-    python3 -I tools/tables.py .cache/ucd cli/src/unicode.rt
-    bazel build //cli
+version=${1:-}
+if [[ ! $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || (( $# > 2 )); then
+  echo "usage: tools/release.sh VERSION [PROGRAM]" >&2
+  exit 1
+fi
+if [[ $# -lt 2 ]]; then
+  bazel build //cli
 fi
 program=${2:-bazel-bin/cli/cli}
-info=$(file -bL "$program")
-[[ $info == *x86-64* && $info == *static* ]] || { echo "Expected a static x86-64 executable" >&2; exit 1; }
-[[ $("$program" --version) == "runewarn $version" ]] || { echo "Version mismatch" >&2; exit 1; }
+if [[ $(file -bL "$program") != *x86-64*static* ]]; then
+  echo "$program is not a program for x86-64 without libraries of the system" >&2
+  exit 1
+fi
+if [[ $("$program" --version) != "runewarn $version" ]]; then
+  echo "$program is another version" >&2
+  exit 1
+fi
+day=$(sed -n "s/^## ${version//./\\.} - \([0-9]\{4\}-[0-9][0-9]-[0-9][0-9]\)$/\1/p" CHANGELOG.md)
+if [[ -z $day ]]; then
+  echo "CHANGELOG.md has no date for $version" >&2
+  exit 1
+fi
+
 name=runewarn-$version-linux-x86_64
 out=.scratch/release
 umask 022
 mkdir -p "$out"
-mkdir "$out/$name"
-install -m 755 "$program" "$out/$name/runewarn"
-install -m 755 examples/pre-commit "$out/$name/runewarn-git"
-install -m 644 LICENSE README.md "$out/$name/"
-tools/licenses.sh >"$out/$name/LICENSES-OF-OTHERS.txt"
-committed=$(git log -1 --format=%ct)
-cd "$out"
-set -C
-tar --sort=name --owner=0 --group=0 --numeric-owner --mtime="@$committed" -cf - "$name" \
-    | gzip -n9 >"$name.tar.gz"
-sha256sum "$name.tar.gz" >"$name.tar.gz.sha256"
-sha256sum -c "$name.tar.gz.sha256"
+work=$(mktemp -d "$out/build.XXXXXXXX")
+trap 'rm -rf -- "$work"' EXIT
+mkdir "$work/$name"
+install -m 755 "$program" "$work/$name/runewarn"
+install -m 755 scripts/runewarn-git "$work/$name/"
+tools/licenses.sh > "$work/$name/LICENSES-OF-OTHERS.txt"
+install -m 644 LICENSE "$work/$name/"
+
+export LC_ALL=C
+tar --format=ustar --sort=name --owner=0 --group=0 --numeric-owner --mode=u=rwX,go=rX \
+  --mtime="$day 00:00:00 UTC" -C "$work" -c "$name" | gzip -n9 > "$work/$name.tar.gz"
+(cd "$work" && sha256sum "$name.tar.gz" > "$name.tar.gz.sha256")
+mv -f "$work/$name.tar.gz" "$work/$name.tar.gz.sha256" "$out/"
+cat "$out/$name.tar.gz.sha256"
