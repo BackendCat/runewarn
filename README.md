@@ -1,46 +1,47 @@
 # runewarn
 
-A change can contain characters that no reviewer sees: one makes two names differ that look the same, another starts a line of code inside a comment.<br>
-`runewarn` points to them on the lines that a change adds. It leaves alone what emoji, Persian or Hindi need.
+A hidden line break can make JavaScript run code that looks commented out.<br>
+Before committing, check added lines for invisible characters with `runewarn`.
 
 [![proved build](https://github.com/BackendCat/runewarn/actions/workflows/proved.yml/badge.svg)](https://github.com/BackendCat/runewarn/actions/workflows/proved.yml)
 [![Rattle at 3237c14](https://img.shields.io/badge/Rattle-3237c14-5cc8b8)](https://github.com/anthropics/rattle/tree/3237c1496bb7566637d2bacf51c67d8c984d4e56)
 [![Linux and macOS](https://img.shields.io/badge/platform-Linux%20%7C%20macOS-e9a93c)](#install)
 [![MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-The hook and Action use the proved x86-64 Linux build with AVX2.
-It is written in Rattle, a language in which properties of a program can be proved. You need no compiler.
-
 ## Example
 
-After the [install](#install), in an empty folder:
-
-```sh
-printf 'const user = "ad\342\200\213min";\n// for admins only:\342\200\250allow(user);\n' > login.js
-runewarn login.js || echo "exit $?"
-```
-
-An editor or a web page shows two harmless lines:
+Some editors show [login.js](examples/login.js) as one comment.
 
 ```js
-const user = "admin";
 // for admins only: allow(user);
 ```
 
-JavaScript reads something else. The name has a sixth character, so it isn't equal to `"admin"`. The comment ends early, so `allow(user)` runs.
+JavaScript treats U+2028 as a line break, so `allow(user)` runs.
+In [Persian](examples/fa.txt), U+200C keeps two letters apart in "I go".
 
-```text
-login.js:1:17: U+200B ZERO WIDTH SPACE: makes two texts differ that look the same
-login.js:2:20: U+2028 LINE SEPARATOR: ends a line for some compilers, so code can follow a comment
-review: 1 file, 2 invisible characters to look at in 1 file
-exit 1
+With [runewarn](#install) on your PATH, recreate both files in an empty folder.
+
+```sh
+printf '// for admins only:\342\200\250allow(user);\n' > login.js
+printf '\331\205\333\214\342\200\214\330\261\331\210\331\205\n' > fa.txt
+runewarn login.js || echo "exit $?"
+runewarn --all fa.txt
 ```
 
-If such a character is meant, write it as an escape: `"ad\u200Bmin"`.
+```text
+login.js:1:20: U+2028 LINE SEPARATOR: ends a line for some compilers, so code can follow a comment
+review: 1 file, 1 invisible character to look at in 1 file
+exit 1
+fa.txt:1:3: U+200C ZERO WIDTH NON-JOINER: where it belongs
+accepted: 1 file, no invisible character to look at (1 expected)
+```
+
+Retype the comment with a space at column 20. Keep the Persian spelling (exit 0).
+There is no per-character approval. In a JavaScript string, write an intentional mark as an escape like `\u200B`.
 
 ## Install
 
-The proved build is for x86-64 Linux with AVX2.
+The proved build, hook and Action need x86-64 Linux with AVX2.
 [Mac, ARM Linux and older PCs](docs/portable.md) have optional `-unproved` downloads.
 Unproved means this build lacks Rattle's compiler proof.
 For these files set `file` as in [Download and check](docs/portable.md#download-and-check), then run
@@ -68,8 +69,7 @@ Or [build it with the proofs](CONTRIBUTING.md#building).
 
 ## Check a change
 
-`runewarn-git` checks what is staged, `runewarn-git main...HEAD` what a branch adds. Both check the whole repository even from a subfolder. If a line was changed, the whole line counts.
-The names of new files count too.
+`runewarn-git` checks what is staged, `runewarn-git main...HEAD` what a branch adds. Both check entire changed lines and new filenames across the repository.
 
 A pasted nonbreaking space can stop Python before the first statement. `runewarn-git --wide -- '*.py'` finds it, as a second check.
 Keep `--wide` to source files, since in French prose such spaces are meant.
@@ -119,10 +119,9 @@ repos:
 
 ## How often it stops a good change
 
-The last 1000 commits of 14 projects with many translations, such as Mastodon, MediaWiki, Signal and Nextcloud: it stopped **46 of 14000**, 13 in Mastodon and none in five others.
-Most had a stray character from copying. Some were right: soft hyphens, or direction marks around a name in Persian.
-
-Nextcloud also commits its built scripts, and 74 more commits stopped there. For such folders use [`exclude`](docs/usage.md#git).
+In the last 1,000 commits of each of 14 projects with translations, runewarn stopped **46 of 14,000 commits (0.33%)**.
+This counts stops, including intentional marks. Nextcloud's built scripts stopped 74 more commits.
+See [folder exclusions](docs/usage.md#git).
 
 ## Guarantees
 

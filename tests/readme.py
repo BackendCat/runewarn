@@ -42,10 +42,12 @@ env["PATH"] = str(installed) + ":" + env["PATH"]
 output = subprocess.check_output(["bash", "-eu", "-c", example], env=env, cwd=root, timeout=15, text=True)
 assert output == answer, output
 shown, = re.findall(r"```js\n(.*?)```", text, re.S)
+for file in ("login.js", "fa.txt"):
+    assert (root / file).read_bytes() == Path("examples", file).read_bytes()
 source = (root / "login.js").read_text(encoding="utf-8")
-assert source == shown.replace('"admin"', '"ad\u200bmin"').replace("only: ", "only:\u2028")
+assert source == shown.replace("only: ", "only:\u2028")
 # What the page says about JavaScript.
 if shutil.which("node"):
-    seen = subprocess.check_output(["node", "-e", "function allow(name) { console.log(name.length) }\n" + source], text=True, timeout=15)
-    assert seen == "6\n"
+    seen = subprocess.check_output(["node", "-e", "const user = 42; function allow(name) { console.log(name) }\n" + source], text=True, timeout=15)
+    assert seen == "42\n"
 print("README installation and example passed")
