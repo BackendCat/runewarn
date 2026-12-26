@@ -83,10 +83,9 @@ any other exit code as a failed check.
 
 ## Reports
 
-Text groups marks on the same line, shows at most five such lines per file
-and counts the rest. Text and GitHub annotations give the first mark
-and one example for each other reason on that line. The column is that
-of the first mark. `--all` prints every position and identifies skips.
+Text and GitHub output show up to five groups per file, including a marked name.
+Each marked line gives the first position and one example per other reason.
+Use `--all` for every position and skip.
 Choose at most one other format.
 
 - `--json` writes one object. `runewarn` is the version, `set` is `default`
