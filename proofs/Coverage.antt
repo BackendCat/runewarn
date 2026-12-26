@@ -1,0 +1,32 @@
+from RattleGenerated.Prelude use
+    Bool, List, None, Some, [], false, length, refl, true, ℕ, ◌++◌, ◌+◌, ◌∷◌, ◌≡◌, ◌≤◌
+from Rattle.core.specs.Text.Utf8 use AreScalars, encode, encode_all
+from Rattle.hidden.specs use Answer, Clear, Span, Verdict, bounded, marked, spans
+from std.Path use sym, ◌∙◌
+from native.List use lengths
+
+pub empty : (wide : Bool) (at : ℕ) (xs : List ℕ)
+    → spans wide at xs ≡ [] → Clear wide xs
+empty _ _ [] _ = tt
+empty wide at (c ∷ rest) none =
+    let hit : marked wide c ≡ false = grind in
+    (hit, empty wide (at + length (encode c)) rest (grind only (hit, none)))
+
+pub clean : (wide : Bool) (limit declared : ℕ) (bytes : List ℕ)
+    → Verdict wide limit declared bytes (Some [])
+    → (declared ≡ length bytes) × ((xs : List ℕ) × AreScalars xs × (bytes ≡ encode_all xs) × Clear wide xs)
+clean wide limit declared bytes verdict =
+    let ok = verdict.1 [] refl in
+    let (xs, valid, same) = ok.1 in
+    let exact = verdict.0 ok.0 xs valid same in
+    (ok.0, (xs, valid, same, empty wide 0 xs (grind only exact)))
+
+pub unique : {wide : Bool} {limit declared : ℕ} {bytes : List ℕ}
+    (a b : Answer) → Verdict wide limit declared bytes a → Verdict wide limit declared bytes b → a ≡ b
+unique None None _ _ = refl
+unique (Some spans-a) b x y =
+    let (size, valid) = x.1 spans-a refl in
+    x.0 size valid.0 valid.1 valid.2 ∙ sym (y.0 size valid.0 valid.1 valid.2)
+unique None (Some spans-b) x y =
+    let (size, valid) = y.1 spans-b refl in
+    x.0 size valid.0 valid.1 valid.2 ∙ sym (y.0 size valid.0 valid.1 valid.2)

@@ -68,3 +68,36 @@ fn collect(text: &str, limit: usize, wide: bool) -> Option<Vec<(usize, usize, u3
     }
     Some(hits)
 }
+
+// A reference driver for callers that have the chunks in memory.
+pub fn scan_chunks(chunks: &[Vec<u8>], declared: usize, limit: usize, wide: bool) -> Option<Vec<(usize, usize, u32)>>
+    ensures { specs.Verdict wide limit declared (specs.flatten chunks.now) result }
+{
+    let mut pending = Vec::new();
+    for chunk in chunks {
+        if !feed(&mut pending, chunk.as_slice(), declared) {
+            return None;
+        }
+    }
+    scan(pending.as_slice(), declared, limit, wide)
+}
+
+#[test]
+#[partial]
+fn split_scalar() {
+    let mut pending = Vec::new();
+    assert!(feed(&mut pending, &[0x61, 0xf3, 0xa0], 5));
+    assert!(feed(&mut pending, &[0x84, 0x80], 5));
+    let found = scan(pending.as_slice(), 5, 1, false);
+    assert!(found == Some(vec![(1, 5, 0xe0100)]));
+    assert!(scan(pending.as_slice(), 4, 1, false).is_none());
+    assert!(scan(pending.as_slice(), 5, 0, false).is_none());
+}
+
+#[test]
+#[partial]
+fn incomplete() {
+    assert!(scan(&[0xc3], 1, 5, false).is_none());
+    assert!(scan(&[0xed, 0xa0, 0x80], 3, 5, false).is_none());
+    assert!(scan(&[], 0, 0, false) == Some(Vec::new()));
+}

@@ -56,3 +56,12 @@ Walk wide limit whole at seen pending =
     × (length seen ≤ limit)
     × ((answer : Answer) → Finish wide limit at seen pending answer
         → Finish wide limit 0 [] whole answer)
+
+abbrev pub flatten : List (List ℕ) → List ℕ
+flatten [] = []
+flatten (chunk ∷ rest) = chunk ++ flatten rest
+
+abbrev pub Clear : Bool → List ℕ → Type 0
+Clear _ [] = Unit {0}
+Clear wide (c ∷ rest) = (marked wide c ≡ false) × Clear wide rest
+
