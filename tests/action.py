@@ -21,7 +21,7 @@ import yaml
 root = Path(sys.argv[2]).resolve()
 root.mkdir()
 here = root / "runewarn"
-shutil.copytree(Path(__file__).resolve().parents[1], here, ignore=shutil.ignore_patterns(".cache", ".git", ".scratch", "bazel-*", "LEAD-NOTE.md"))
+shutil.copytree(Path(__file__).resolve().parents[1], here, ignore=shutil.ignore_patterns(".cache", ".git", ".scratch", "bazel-*"))
 # The GitHub runner supplies these inputs to a single Bash step.
 action_file = yaml.safe_load((here / "action.yml").read_text())
 assert action_file["inputs"]["token"]["default"] == "${{ github.token }}"

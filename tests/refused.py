@@ -100,7 +100,7 @@ root = Path(__file__).resolve().parents[1]
 
 
 def plant(folder, file, old, new):
-    shutil.copytree(root, folder, symlinks=True, ignore=shutil.ignore_patterns("LEAD-NOTE.md", ".git", ".scratch", "bazel-*", "MODULE.bazel.lock", "__pycache__", ".cache"))
+    shutil.copytree(root, folder, symlinks=True, ignore=shutil.ignore_patterns(".git", ".scratch", "bazel-*", "MODULE.bazel.lock", "__pycache__", ".cache"))
     if (root / ".cache/upstream").exists():
         (folder / ".cache").mkdir()
         (folder / ".cache/upstream").symlink_to((root / ".cache/upstream").resolve())
