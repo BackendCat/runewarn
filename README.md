@@ -78,7 +78,7 @@ On the first day, `runewarn .` shows what is in the whole tree already. The tree
 
 | Exit | Meaning |
 |---|---|
-| 0 | Nothing to look at. The last line says which files were not read. |
+| 0 | No review. The summary counts skips. `--all` names them. |
 | 1 | There is something to look at. |
 | 2 | Not finished, so not checked. |
 
