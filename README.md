@@ -16,7 +16,7 @@ Some editors show [login.js](examples/login.js) as one comment.
 // for admins only: allow(user);
 ```
 
-JavaScript treats U+2028 as a line break, so `allow(user)` runs.
+U+2028 ends the comment. The call runs if both names exist and `allow` is a function.
 In [Persian](examples/fa.txt), U+200C keeps two letters apart in "I go".
 
 With [runewarn](#install) on your PATH, recreate both files in an empty folder.
