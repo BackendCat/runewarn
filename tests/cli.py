@@ -152,6 +152,9 @@ put("a\u200bb.png", b"\x89PNG\0\xff")
 assert kinds(1, "review", "a\u200bb.png") == ["review", "binary"]
 put("a\u200bb.many", "\u202e" * 262145)
 assert kinds(2, "incomplete", "a\u200bb.many") == ["review", "error"]
+# What was found before the error stays with its own file.
+out = call(2, "a\u200bb.many", "plain").stdout.splitlines()
+assert len(out) == 3 and out[0].startswith(b"a%E2%80%8Bb.many: in its name: ") and out[1].startswith(b"a%E2%80%8Bb.many: has more"), out
 
 # Names, in each form of the report.
 raw = bytes(b for b in range(1, 256) if b != 47)
