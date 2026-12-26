@@ -33,8 +33,8 @@ noncharacters. Neither set includes ASCII
 control characters such as NUL or escape. The program adds U+000D where
 text follows it on the same line, since many languages end a line there. A valid UTF-8 file with NUL is checked in full.
 
-The name of a file is checked by the same rules if it is new, and always
-if whole files are checked. A byte order mark is never expected in a name.
+New file names, and all names in whole-file checks, use these rules except the carriage return check.
+A byte order mark is never expected in a name.
 
 `expected` means one of these rules matched. It says nothing about intent.
 

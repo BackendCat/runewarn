@@ -132,7 +132,7 @@ The way from Git to the scan and from there to the report is tested, not proved.
 ## Limits
 
 - **Letters that look alike** pass, such as a Cyrillic `a`. So do unusual spaces, which `--wide` finds.
-- **ASCII control characters** pass, except a carriage return in the middle of a line.
+- **ASCII controls** pass except carriage returns within a line of file content.
 - **Translations into Arabic, Hebrew or Persian** can stop a good change. A direction mark or a joiner between their letters passes,
   but an embedding or isolate around a name is always reported, since the same characters can make code read in another order.
   If your translations use them, [leave these folders out](docs/usage.md#right-to-left-translations).
