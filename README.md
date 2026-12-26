@@ -144,7 +144,7 @@ The way from Git to the scan and from there to the report is tested, not proved.
 ### Compared to
 
 - [GitHub](https://github.blog/changelog/2025-05-01-github-now-provides-a-warning-about-hidden-unicode-text/) needs no setup. It shows a warning above a file with hidden text. It stops nothing.
-- [anti-trojan-source](https://github.com/lirantal/anti-trojan-source) runs wherever Node does, has an ESLint plugin, and knows control characters and some look-alikes. It checks whole files and also reports emoji.
+- [anti-trojan-source](https://github.com/lirantal/anti-trojan-source) 1.13.1 needs Node 24+ and npm 11.10+. It has an ESLint plugin. It flags controls even in emoji across whole files. `--extended` adds look-alikes.
 - [Ruff](https://docs.astral.sh/ruff/rules/bidirectional-unicode/), [ESLint](https://eslint.org/docs/latest/rules/no-irregular-whitespace) and [rustc](https://doc.rust-lang.org/rustc/lints/listing/deny-by-default.html#text-direction-codepoint-in-comment) know what is a string and what is a comment. If you use one of them already, it may be enough: each covers a part of these characters, in its own language.
 
 ## Documentation
