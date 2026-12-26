@@ -33,9 +33,9 @@ LIBRARY = [
     ("(order_mark(c) && rtl)", "order_mark(c)"),
     ("class == b'D' || class == b'R'", "class == b'D' || class == b'U'"),
     ("joining(property(joins, base)) || ", ""),
-    ("if order_mark(c) { 2 } else { 0 }", "if order_mark(c) { 0 } else { 2 }"),
+    ("seek(line, false, 2, bidi)", "seek(line, false, 0, bidi)"),
     ("(mode == 2 && class == 0)", "mode == 2"),
-    ("let ahead = seek(after, false, line", "let ahead = seek(after, true, line"),
+    ("property(bidi, first.0) == b'R'", "property(bidi, first.0) != b'\\n'"),
     # Each file is in the account once, and only a file that was read to its end is clean.
     ("probe = [0u8; 1]", "probe = [0u8; 0]"),
     ("entry.1 == entry.2", "entry.1 >= entry.2"),
@@ -79,6 +79,11 @@ PROGRAM = [
     ("main.rt", "moved || lines.is_none()", "lines.is_none()"),
     ("main.rt", "name == runewarn::REVIEW || kind == runewarn::CLEAR", "kind == runewarn::CLEAR"),
     ("main.rt", "self.report.file_done(raw)?;\n        self.entries.push((raw.to_vec(), 0, 0, 1", "self.entries.push((raw.to_vec(), 0, 0, 1"),
+    ("context.rt", "if at >= self.line_end {", "if true {"),
+    ("context.rt", "if at >= self.line_end {", "if self.line_end == 0 {"),
+    ("context.rt", "map_or(0, |feed| feed + 1)", "map_or(0, |feed| feed)"),
+    ("context.rt", "self.text[start..self.line_end]", "self.text[at..self.line_end]"),
+    ("main.rt", "runewarn::escape(raw).len() <= PATHS", "0 <= PATHS"),
 ]
 SCRIPTS = [
     ("runewarn-git", 'flags+=("$1")', 'flags=("$1")'),

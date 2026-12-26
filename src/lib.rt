@@ -228,30 +228,23 @@ fn shape(joins: &[u8], prev: u32, next: u32) -> u8
     } else if joins_mongol(joins, next) { 2 } else { 1 }
 }
 
-fn line_mode(c: u32) -> u8
-    ensures { result ≡ specs.line_mode c }
+/// Whether the first letter or line feed in the text is a right-to-left letter. In one line that says whether it has any.
+pub fn rtl(line: &str, bidi: &[u8]) -> bool
+    ensures { specs.Directed line.now bidi.now result }
 {
-    if order_mark(c) { 2 } else { 0 }
+    let first = seek(line, false, 2, bidi);
+    property(bidi, first.0) == b'R'
 }
 
-fn rtl(bidi: &[u8], x: u32, y: u32) -> bool
-    ensures { result ≡ specs.rtl bidi.now x y }
-{
-    property(bidi, x) == b'R' || property(bidi, y) == b'R'
-}
-
-pub fn classify(bytes: &[u8], rows: &[(usize, u8, Vec<u8>)], c: u32, before: &str, after: &str, joins: &[u8], bidi: &[u8]) -> bool
-    ensures { specs.Decision bytes.now rows.now c before.now after.now joins.now bidi.now result }
+pub fn classify(bytes: &[u8], rows: &[(usize, u8, Vec<u8>)], c: u32, before: &str, after: &str, joins: &[u8], rtl: bool) -> bool
+    ensures { specs.Decision bytes.now rows.now c before.now after.now joins.now rtl result }
 {
     let left = seek(before, true, 0, joins);
     let prev = seek(left.1, true, 0, joins);
     let right = seek(after, false, 0, joins);
     let base = seek(before, true, 1, joins);
-    let line = line_mode(c);
-    let back = seek(before, true, line, bidi);
-    let ahead = seek(after, false, line, bidi);
     expected(bytes, before.len(), rows, shape(joins, prev.0, right.0), c,
-        left.0, right.0, joiner(joins, base.0, right.0), rtl(bidi, back.0, ahead.0))
+        left.0, right.0, joiner(joins, base.0, right.0), rtl)
 }
 
 // Keep the name with its evidence, including failed and repeated deliveries.

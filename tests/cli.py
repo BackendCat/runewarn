@@ -3,6 +3,7 @@
 import json
 import os
 from pathlib import Path
+import resource
 import subprocess
 import sys
 from urllib.parse import quote_from_bytes, unquote_to_bytes
@@ -228,4 +229,36 @@ for opts in [(), ("--github",)]:
     assert b"LINE SEPARATOR" in line and b"ends a line" in line, line
     assert b"ZERO WIDTH SPACE" in line and b"makes two texts" in line, line
 assert len(doc(1, "review", "several")["events"]) == 5
+# A small file can't take minutes or fill the disk.
+order, letter = "\u200e", "\u05d0"
+for name, text, expected in [
+    ("side-by-side", order * 200000, 0),
+    ("before-a-letter", order * 100000 + letter, 100000),
+    ("behind-a-letter", letter + order * 100000, 100000),
+    ("lines", (order + "\n" + letter + order + "\n" + order + "\n") * 1000, 1000),
+    ("first-line", letter + order + "\n" + order * 2, 1),
+    ("last-line", order * 2 + "\n" + order + letter, 1),
+]:
+    put(name, text)
+    counts = doc(1 if text.count(order) > expected else 0, "review" if text.count(order) > expected else "accepted", name)["counts"]
+    assert (counts["expected"], counts["review"]) == (expected, text.count(order) - expected), (name, counts)
+
+long = "/".join(["d" * 250] * 8)
+Path(long).mkdir(parents=True)
+for marks, code in (60000, 1), (70000, 2):
+    put(long + "/f", ("a\u200b" * marks))
+    events = doc(code, "review" if code == 1 else "incomplete", long + "/f")["events"]
+    assert len(events) == (marks if code == 1 else 1)
+assert events[0]["name"] == "has too many invisible characters for a path of this length"
+
+# Ranges may come in any order and overlap, and there may be many.
+put("ranges", "\u200b\n" * 200000)
+odd = ",".join(f"{n}-{n}" for n in range(199999, 0, -2))
+report = doc(1, "review", "--lines0", data=f"ranges\0{odd}\0".encode())
+assert (report["counts"]["review"], report["counts"]["old"]) == (100000, 100000)
+assert {e["line"] % 2 for e in report["events"]} == {1}
+report = doc(1, "review", "--lines0", data=b"ranges\x009-9,2-7,3-4,7-8,20-21\0")
+assert [e["line"] for e in report["events"]] == [2, 3, 4, 5, 6, 7, 8, 9, 20, 21]
+assert resource.getrusage(resource.RUSAGE_CHILDREN).ru_utime < 10
+
 print("program: passed")

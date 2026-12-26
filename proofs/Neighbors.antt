@@ -1,7 +1,7 @@
 from RattleGenerated.Prelude use ThisTarget
 mod Neighbors ⦃this_target : ThisTarget⦄ where
 
-from Rattle.runewarn.crate.needs use property-returns-goal, classify-returns-goal
+from Rattle.runewarn.crate.needs use property-returns-goal, classify-returns-goal, rtl-returns-goal
 from native.List use get_elem?-eq-get_or
 from Rattle.runewarn.crate.needs use
     seek-returns-in-None-goal, seek-returns-then-not-skip-goal, seek-loop-item-preserved-goal
@@ -32,9 +32,9 @@ classify-returns known =
      known.seek-prev.result.0, known.seek-prev.result.1.now, known.seek-prev.ensures.value,
      known.seek-right.result.0, known.seek-right.result.1.now, known.seek-right.ensures.value,
      known.seek-base.result.0, known.seek-base.result.1.now, known.seek-base.ensures.value,
-     known.seek-back.result.0, known.seek-back.result.1.now,
-     rw (sym known.line_mode-line.ensures.value) known.seek-back.ensures.value,
-     known.seek-ahead.result.0, known.seek-ahead.result.1.now,
-     rw (sym known.line_mode-line.ensures.value) known.seek-ahead.ensures.value,
      rw (sym known.len.ensures.value, sym known.shape.ensures.value,
-         sym known.joiner.ensures.value, sym known.rtl.ensures.value) known.expected.ensures.value)
+         sym known.joiner.ensures.value) known.expected.ensures.value)
+
+pub rtl-returns {𝓁} : rtl-returns-goal {𝓁}
+rtl-returns known =
+    (known.seek-first.result.0, known.seek-first.result.1.now, known.seek-first.ensures.value, grind)

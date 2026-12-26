@@ -54,14 +54,34 @@ impl Tables {
         }
     }
 
-    pub fn expected(&self, text: &str, at: usize, end: usize, code: u32) -> bool {
-        let before = &text[..at];
+    pub fn over<'a>(&'a self, text: &'a str) -> Context<'a> {
+        Context { tables: self, text, line_end: 0, rtl: false }
+    }
+}
+
+/// A text and the line of the last mark in it. Without that, each mark in a long line would search it again.
+pub struct Context<'a> {
+    tables: &'a Tables,
+    text: &'a str,
+    line_end: usize,
+    rtl: bool,
+}
+
+impl Context<'_> {
+    /// Marks have to come in the order of the text.
+    pub fn expected(&mut self, at: usize, end: usize, code: u32) -> bool {
+        let before = &self.text[..at];
         let left = before.chars().next_back().map(|c| c as u32).unwrap_or(0);
-        let rows: &[Row] = match self.rows.get(&key(code, left)) {
+        let rows: &[Row] = match self.tables.rows.get(&key(code, left)) {
             Some(group) => group.as_slice(),
             None => &[],
         };
-        let (joins, bidi) = self.properties.split_at(0x110000);
-        runewarn::classify(text.as_bytes(), rows, code, before, &text[end..], joins, bidi)
+        let (joins, bidi) = self.tables.properties.split_at(0x110000);
+        if at >= self.line_end {
+            let start = before.rfind('\n').map_or(0, |feed| feed + 1);
+            self.line_end = self.text[at..].find('\n').map_or(self.text.len(), |feed| at + feed);
+            self.rtl = runewarn::rtl(&self.text[start..self.line_end], bidi);
+        }
+        runewarn::classify(self.text.as_bytes(), rows, code, before, &self.text[end..], joins, self.rtl)
     }
 }

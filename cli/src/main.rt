@@ -16,6 +16,8 @@ use std::process::exit;
 
 const VERSION: &str = "0.2.0";
 const LIMIT: usize = 262144;
+/// JSON and SARIF give the path with each mark. A small file with a long path would fill the disk.
+const PATHS: usize = 128 << 20;
 // Git calls a file binary if there is a NUL byte before this. With a later one it still shows the text, so it has to be read.
 const HEAD: usize = 8000;
 const HELP: &str = "\
@@ -275,8 +277,10 @@ impl Review {
                 None => return self.error(raw, "has more than 262144 invisible characters"),
                 Some(hits) => {
                     let hits = with_returns(text, false, hits);
-                    if hits.is_empty() { runewarn::CLEAR }
-                    else if self.findings(item, bytes, &[(0, text, hits)])? { runewarn::REVIEW }
+                    let parts = [(0, text, hits)];
+                    if let Some(message) = self.refusal(raw, &parts) { return self.error(raw, message); }
+                    if parts[0].2.is_empty() { runewarn::CLEAR }
+                    else if self.findings(item, bytes, &parts)? { runewarn::REVIEW }
                     else { runewarn::ACCEPTED }
                 }
             },
@@ -284,6 +288,7 @@ impl Review {
                 let Some(parts) = self.stretches(bytes, true) else {
                     return self.error(raw, "has more than 262144 invisible characters");
                 };
+                if let Some(message) = self.refusal(raw, &parts) { return self.error(raw, message); }
                 self.report.event(raw, Kind::Encoding, Kind::Encoding.meaning(), None)?;
                 if self.findings(item, bytes, &parts)? { runewarn::REVIEW } else { runewarn::SKIPPED }
             }
@@ -298,9 +303,10 @@ impl Review {
         let mut verdict = runewarn::CLEAR;
         // A name has a few thousand bytes at most, so the limit of marks is out of reach.
         for (offset, text, hits) in self.stretches(raw, false).unwrap_or_default() {
+            let mut context = self.tables.over(text);
             for (start, stop, code) in hits {
                 // A byte order mark has no place in a name.
-                let expected = code != 0xfeff && self.tables.expected(text, start, stop, code);
+                let expected = code != 0xfeff && context.expected(start, stop, code);
                 let kind = if expected { Kind::Expected } else { Kind::Review };
                 if verdict != runewarn::REVIEW { verdict = if expected { runewarn::ACCEPTED } else { runewarn::REVIEW }; }
                 let place = Place { line: 0, column: 0, byte: offset + start, end: offset + stop, code };
@@ -332,6 +338,13 @@ impl Review {
         Some(out)
     }
 
+    /// Why these marks can't be shown.
+    fn refusal(&self, raw: &[u8], parts: &[(usize, &str, Vec<(usize, usize, u32)>)]) -> Option<&'static str> {
+        let marks: usize = parts.iter().map(|part| part.2.len()).sum();
+        if marks * runewarn::escape(raw).len() <= PATHS { return None; }
+        Some("has too many invisible characters for a path of this length")
+    }
+
     // True if there is something to look at.
     fn findings(&mut self, item: &Item, bytes: &[u8], parts: &[(usize, &str, Vec<(usize, usize, u32)>)]) -> io::Result<bool> {
         let raw = item.path.as_os_str().as_bytes();
@@ -343,6 +356,7 @@ impl Review {
         // Each range that ends before this line can be discarded for good.
         let mut range = 0;
         for (offset, text, hits) in parts {
+            let mut context = self.tables.over(text);
             for &(start, stop, code) in hits {
                 let (byte, end) = (offset + start, offset + stop);
                 for &b in &bytes[cursor..byte] {
@@ -360,7 +374,7 @@ impl Review {
                     }
                 }
                 // A byte order mark counts only at the start of the file, not of a stretch.
-                let kind = if !(code == 0xfeff && byte != 0 && start == 0) && self.tables.expected(text, start, stop, code) {
+                let kind = if !(code == 0xfeff && byte != 0 && start == 0) && context.expected(start, stop, code) {
                     Kind::Expected
                 } else if item.lines.as_ref().is_some_and(|l| range == l.len() || l[range].0 > line) {
                     Kind::Old

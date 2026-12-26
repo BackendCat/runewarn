@@ -132,7 +132,7 @@ The way from Git to the scan and from there to the report is tested, not proved.
 - **An expected character** can still be misplaced: a joiner inside a Persian word passes.
 - **Binary files are not read**, and neither is UTF-16. Of other encodings only the valid parts are read. The report names these files, but the exit is 0.
 - **Only files are checked**, not titles, descriptions or commit messages.
-- **A file** over 128 MiB or with over 262144 such characters gives exit 2.
+- **A file** over 128 MiB or with over 262144 such characters gives exit 2. So does one with very many and a path of over 500 bytes.
 
 ### Compared to
 

@@ -4,7 +4,7 @@ pub from Rattle.runewarn.specs.Delivery use bucket, tally, Finished, Partition, 
 pub mod Neighbors
 pub from Rattle.runewarn.specs.Neighbors use property, skip, Found
 pub mod Context
-pub from Rattle.runewarn.specs.Context use Occurs, Listed, Expected, unspaced, order_mark, mongolian, joining, joiner, local, joins_mongol, shape, line_mode, rtl, Decision
+pub from Rattle.runewarn.specs.Context use Occurs, Listed, Expected, unspaced, order_mark, mongolian, joining, joiner, local, joins_mongol, shape, Directed, Decision
 from RattleGenerated.Prelude use
     Bool, List, None, Option, Some, [], cond, eqb, false, leb, length, ltb, true, ℕ, ◌%◌, ◌/◌, ◌&&◌, ◌++◌,
     ◌+◌, ◌<◌, ◌||◌, ◌∷◌, ◌≡◌, ◌≤◌

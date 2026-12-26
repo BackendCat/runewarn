@@ -15,8 +15,8 @@ files, sets the limits, connects the calls and writes the report.
 | A carriage return is reported if text follows it and no line feed. | tests | `return` in [cli.py](../tests/cli.py) |
 | A new file name is checked, an old one isn't. | tests | `in_name` in [cli.py](../tests/cli.py), [git.py](../tests/git.py) |
 | The two sets agree with Unicode 18 and the documented additions for every scalar. | tests | [judge.py](../tests/judge.py) expands the data, [oracle](../tests/oracle/src/main.rt) visits every scalar and tests splits and cut prefixes |
-| A context passes exactly when a supplied row fits or a local rule applies to the supplied neighbors. | proof | `classify`, [Decision and Expected](../specs/Context.antt), [Found](../specs/Neighbors.antt) |
-| The CLI supplies the intended rows and text in emoji, joining, direction and variation cases. | tests | `sequences`, `local` and `invalid-context` in [judge.py](../tests/judge.py) |
+| A context passes exactly when a supplied row fits or a local rule applies to the supplied neighbors and line. | proof | `classify`, [Decision and Expected](../specs/Context.antt), [Found](../specs/Neighbors.antt) |
+| The CLI supplies the intended rows, text and line in emoji, joining, direction and variation cases. | tests | `sequences`, `local` and `invalid-context` in [judge.py](../tests/judge.py), `order` in [cli.py](../tests/cli.py) |
 
 `Verdict` forces acceptance on good input. `None` gives no reason.
 The set in the proof is a list of ranges. Its agreement with Unicode is

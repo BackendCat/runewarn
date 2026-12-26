@@ -2,6 +2,10 @@
 
 ## 0.2.0 - 2026-12-26
 
+- A small file can no longer hold up a check. A made-up one of 390 KB with
+  order marks took 34 seconds, and one of 1 MB with every other line changed
+  11 seconds. JSON for 790 KB of marks at a long path took 1 GB, and such a file
+  gives exit 2 now.
 - Use the scanner's --wide with runewarn-git to find nonbreaking spaces on
   added lines. Select source paths to keep intentional spacing in translations.
 - Text and GitHub annotations give one example of each reason on a mixed

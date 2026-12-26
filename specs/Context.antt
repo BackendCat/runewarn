@@ -65,23 +65,20 @@ shape joins prev next =
         (cond (joins_mongol joins next) 3 4)
         (cond (joins_mongol joins next) 2 1)
 
--- The line of a mark is searched up to the next right-to-left letter or line feed. The table gives
--- 82 to such a letter, 10 to a line feed and 0 to all others.
-abbrev pub line_mode : ℕ → ℕ
-line_mode c = cond (order_mark c) 2 0
-
-abbrev pub rtl : List ℕ → ℕ → ℕ → Bool
-rtl bidi x y = eqb (property bidi x) 82 || eqb (property bidi y) 82
+-- A line is searched up to its first right-to-left letter. The table gives 82 to such a letter,
+-- 10 to a line feed and 0 to all others.
+abbrev pub Directed : List ℕ → List ℕ → Bool → Type 0
+Directed line bidi result =
+    (first : ℕ) × (rest : List ℕ) × Found false 2 bidi line first rest
+    × (result ≡ eqb (property bidi first) 82)
 
 -- Include the bytes that remain at each stop. These witnesses prevent
 -- joining across unrelated letters or across an intervening control.
-abbrev pub Decision : List ℕ → List Row → ℕ → List ℕ → List ℕ → List ℕ → List ℕ → Bool → Type 0
-Decision bytes rows c before after joins bidi result =
+abbrev pub Decision : List ℕ → List Row → ℕ → List ℕ → List ℕ → List ℕ → Bool → Bool → Type 0
+Decision bytes rows c before after joins rtl result =
     (left : ℕ) × (l : List ℕ) × Found true 0 joins before left l
     × (prev : ℕ) × (p : List ℕ) × Found true 0 joins l prev p
     × (right : ℕ) × (r : List ℕ) × Found false 0 joins after right r
     × (base : ℕ) × (b : List ℕ) × Found true 1 joins before base b
-    × (back : ℕ) × (x : List ℕ) × Found true (line_mode c) bidi before back x
-    × (ahead : ℕ) × (y : List ℕ) × Found false (line_mode c) bidi after ahead y
     × ((result ≡ true) ↔ Expected bytes (length before) rows (shape joins prev right)
-        (local c (length before) left right (joiner joins base right) (rtl bidi back ahead)))
+        (local c (length before) left right (joiner joins base right) rtl))
