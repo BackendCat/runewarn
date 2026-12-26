@@ -15,7 +15,7 @@ files, sets the limits, connects the calls and writes the report.
 | Only file contents flag CR before more text on a line. | tests | `return` in [cli.py](../tests/cli.py) |
 | Changes check new names. Whole files check all names. | tests | `in_name` in [cli.py](../tests/cli.py), [git.py](../tests/git.py) |
 | The two sets agree with Unicode 18 and the documented additions for every scalar. | tests | [judge.py](../tests/judge.py) expands the data, [oracle](../tests/oracle/src/main.rt) visits every scalar and tests splits and cut prefixes |
-| A context passes exactly when a supplied row fits or a local rule applies to the supplied neighbors and line. | proof | `classify`, [Decision and Expected](../specs/Context.antt), [Found](../specs/Neighbors.antt) |
+| Classification uses supplied neighbors, rows and direction. The CLI passes the separately proved line flag. | proof | `classify`, [Decision and Expected](../specs/Context.antt), [Found](../specs/Neighbors.antt) |
 | The CLI supplies the intended rows, text and line in emoji, joining, direction and variation cases. | tests | `sequences`, `local` and `invalid-context` in [judge.py](../tests/judge.py), `order` in [cli.py](../tests/cli.py) |
 
 `Verdict` forces acceptance on good input. `None` gives no reason.
