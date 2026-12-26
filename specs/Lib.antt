@@ -49,3 +49,10 @@ abbrev pub Verdict : Bool → ℕ → ℕ → List ℕ → Answer → Type 0
 Verdict wide limit declared bytes answer =
     (declared ≡ length bytes → Finish wide limit 0 [] bytes answer)
     × ((hits : List Span) → answer ≡ Some hits → (declared ≡ length bytes) × IsUtf8 bytes)
+
+abbrev pub Walk : Bool → ℕ → List ℕ → ℕ → List Span → List ℕ → Type 0
+Walk wide limit whole at seen pending =
+    (at + length pending ≡ length whole)
+    × (length seen ≤ limit)
+    × ((answer : Answer) → Finish wide limit at seen pending answer
+        → Finish wide limit 0 [] whole answer)

@@ -1,0 +1,12 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.hidden.crate.given use collect-given
+from Rattle.hidden.specs use Walk
+from native.List use length
+
+abbrev pub collect {𝓁} : collect-given {𝓁, _}
+collect = record {
+    loop-ch = λ now. Walk now.wide now.limit now.text.now now.at now.hits now.ch-iterator;
+    loop-ch-measure = λ now. length now.ch-iterator;
+}

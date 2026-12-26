@@ -26,3 +26,45 @@ pub fn marked(wide: bool, c: u32) -> bool
 {
     ignorable(c) || (wide && extra(c))
 }
+
+pub fn feed(pending: &mut Vec<u8>, chunk: &[u8], declared: usize) -> bool
+    ensures { result ≡ leb (length pending.old + length chunk.now) declared }
+    ensures bytes { pending.new ≡ cond result (pending.old ++ chunk.now) pending.old }
+{
+    if pending.len() > declared || chunk.len() > declared - pending.len() {
+        return false;
+    }
+    pending.extend_from_slice(chunk);
+    true
+}
+
+pub fn scan(bytes: &[u8], declared: usize, limit: usize, wide: bool) -> Option<Vec<(usize, usize, u32)>>
+    ensures { specs.Verdict wide limit declared bytes.now result }
+{
+    if bytes.len() != declared {
+        return None;
+    }
+    match std::str::from_utf8(bytes) {
+        Ok(text) => collect(text, limit, wide),
+        Err(_) => None,
+    }
+}
+
+fn collect(text: &str, limit: usize, wide: bool) -> Option<Vec<(usize, usize, u32)>>
+    ensures { specs.Finish wide limit 0 [] text.now result }
+{
+    let mut hits = Vec::new();
+    let mut at = 0usize;
+    for ch in text.chars() {
+        let end = at + ch.len_utf8();
+        let c = ch as u32;
+        if marked(wide, c) {
+            if hits.len() == limit {
+                return None;
+            }
+            hits.push((at, end, c));
+        }
+        at = end;
+    }
+    Some(hits)
+}
