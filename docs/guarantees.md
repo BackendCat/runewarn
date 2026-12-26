@@ -12,6 +12,7 @@ files, sets the limits, connects the calls and writes the report.
 | A wrong length, invalid UTF-8 or excess marks give `None`. The answer is unique. | proof | `Verdict`, [unique](../proofs/Coverage.antt) |
 | An empty returned list means valid UTF-8 with no scalar in the chosen set. | proof | [clean](../proofs/Coverage.antt) |
 | An overlong chunk leaves the accumulated bytes unchanged. | proof | [feed](../src/lib.rt) |
+| A new file name is checked, an old one isn't. | tests | `in_name` in [cli.py](../tests/cli.py), [git.py](../tests/git.py) |
 | The two sets agree with Unicode 18 and the documented additions for every scalar. | tests | [judge.py](../tests/judge.py) expands the data, [oracle](../tests/oracle/src/main.rt) visits every scalar and tests splits and cut prefixes |
 | A context passes exactly when a supplied row fits or a local rule applies to the supplied neighbors. | proof | `classify`, [Decision and Expected](../specs/Context.antt), [Found](../specs/Neighbors.antt) |
 | The CLI supplies the intended rows and text in emoji, joining, direction and variation cases. | tests | `sequences`, `local` and `invalid-context` in [judge.py](../tests/judge.py) |
@@ -45,6 +46,7 @@ skipped entries. See [report statuses](usage.md#what-passed).
 |---|---|---|
 | A damaged file without NUL can still raise a review. Its valid stretches share the mark limit. | tests | `mixed` and `many` in [cli.py](../tests/cli.py) |
 | An edit next to an old marked line can pass. Staged content wins over unstaged changes. A new file replacing a submodule is read. | tests | [git.py](../tests/git.py) |
+| What an author controls can't hide a file: attributes, 400 files, a line of 3 MB, a late NUL byte, links, odd names, submodules, a merge, a workflow of their own. Each is reported or named as not read, and nothing of it runs. | tests | "What an author may try" in [action.py](../tests/action.py) |
 | A corrupt archive fails the hash check. A subsequent good download works, even after the cached program was replaced. | tests | `get` and the seeded cache histories in [action.py](../tests/action.py) |
 | The local Action simulation uses the merge base and leaves the submitted executable alone. | tests | `action` and `ran` in [action.py](../tests/action.py) |
 | The packaged tools produce the example output after installation. | tests | [readme.py](../tests/readme.py), using local downloads |
@@ -59,6 +61,11 @@ skipped entries. See [report statuses](usage.md#what-passed).
 - Git selects blobs and added lines. A shallow local history can lack a merge
   base. Fetch enough history before comparing. GitHub must serve the specified
   commits and report the right merge base.
+- The archive is built and signed once on GitHub, and then its SHA-256 is
+  written into the tagged commit. So a commit ID fixes the program too.
+- A required check is known to GitHub by its name only. A pull request can
+  bring a workflow with a job of the same name, so read changes under
+  `.github/workflows` yourself.
 - Trust the workflow, release reference, SHA-256, runner and local hook cache
   directory. A checksum cannot help if someone replaces the pin as well.
   Use a reviewed commit ID in place of a tag if the reference must stay fixed.

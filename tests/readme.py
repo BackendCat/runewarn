@@ -41,8 +41,11 @@ assert (installed / "runewarn-git").read_bytes() == Path("scripts/runewarn-git")
 env["PATH"] = str(installed) + ":" + env["PATH"]
 output = subprocess.check_output(["bash", "-eu", "-c", example], env=env, cwd=root, timeout=15, text=True)
 assert output == answer, output
-assert (root / "login.js").read_bytes() == 'const user = "ad\u200bmin";\n'.encode()
-p = subprocess.run(["runewarn"], env=env, capture_output=True, timeout=10)
-assert p.returncode == 2 and p.stderr.decode().strip() == "runewarn: no path given, see --help"
-assert p.stderr.decode().strip() in text
+shown, = re.findall(r"```js\n(.*?)```", text, re.S)
+source = (root / "login.js").read_text(encoding="utf-8")
+assert source == shown.replace('"admin"', '"ad\u200bmin"').replace("only: ", "only:\u2028")
+# What the page says about JavaScript.
+if shutil.which("node"):
+    seen = subprocess.check_output(["node", "-e", "function allow(name) { console.log(name.length) }\n" + source], text=True, timeout=15)
+    assert seen == "6\n"
 print("README installation and example passed")

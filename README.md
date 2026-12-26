@@ -1,48 +1,46 @@
 # runewarn
 
-Check added lines for Unicode characters that can change what you read.
-One rule covers source, translations and data, with exceptions for common uses such as emoji.
+A change can contain characters that no reviewer sees: one makes two names differ that look the same, another starts a line of code inside a comment.<br>
+`runewarn` points to them on the lines that a change adds. It leaves alone what emoji, Persian or Hindi need.
 
 [![proved build](https://github.com/BackendCat/runewarn/actions/workflows/proved.yml/badge.svg)](https://github.com/BackendCat/runewarn/actions/workflows/proved.yml)
 [![Rattle at 3237c14](https://img.shields.io/badge/Rattle-3237c14-5cc8b8)](https://github.com/anthropics/rattle/tree/3237c1496bb7566637d2bacf51c67d8c984d4e56)
 [![Linux x86-64](https://img.shields.io/badge/platform-x86--64%20Linux-e9a93c)](#install)
 [![MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-[Install](#install) on Linux with an x86-64-v3 CPU (including AVX2).
-Rattle is a language that lets the author prove properties of the code.
-You need no compiler to run the release.
+It runs on x86-64 Linux with AVX2 (`grep -c avx2 /proc/cpuinfo` prints more than 0).
+It is written in Rattle, a language in which properties of a program can be proved. You need no compiler.
 
 ## Example
 
-You see `const user = "admin";` in a review. The string has six characters.
-There is a U+200B ZERO WIDTH SPACE between `ad` and `min`. A lookup for
-`"admin"` will miss it.
-
-In an empty folder, make the file and check it.
+After the [install](#install), in an empty folder:
 
 ```sh
-printf 'const user = "ad\342\200\213min";\n' > login.js
-status=0
-runewarn login.js || status=$?
-echo "exit $status"
+printf 'const user = "ad\342\200\213min";\n// for admins only:\342\200\250allow(user);\n' > login.js
+runewarn login.js || echo "exit $?"
 ```
+
+An editor or a web page shows two harmless lines:
+
+```js
+const user = "admin";
+// for admins only: allow(user);
+```
+
+JavaScript reads something else. The name has a sixth character, so it isn't equal to `"admin"`. The comment ends early, so `allow(user)` runs.
 
 ```text
 login.js:1:17: U+200B ZERO WIDTH SPACE: makes two texts differ that look the same
-review: 1 file, 1 invisible character to look at in 1 file
+login.js:2:20: U+2028 LINE SEPARATOR: ends a line for some compilers, so code can follow a comment
+review: 1 file, 2 invisible characters to look at in 1 file
 exit 1
 ```
 
-Check the spelling with the author. If the space is intentional, an explicit
-escape such as `"ad\u200Bmin"` makes it visible in JavaScript.
+If such a character is meant, write it as an escape: `"ad\u200Bmin"`.
 
 ## Install
 
-The commands and integrations below need the v0.1.0 release. Before
-publication, [build from source](CONTRIBUTING.md#building) instead.
-
-In Bash, in a fresh directory, check the download against the tag before
-unpacking it. Keep both commands together.
+In Bash. The checksum comes from the tag, not from the release.
 
 ```sh
 (
@@ -58,31 +56,22 @@ unpacking it. Keep both commands together.
 export PATH="$HOME/.local/bin:$PATH"
 ```
 
-For a build with proofs use Rattle `3237c1496bb7566637d2bacf51c67d8c984d4e56`
-and `bazel build //...`. The [setup](CONTRIBUTING.md#building) includes the compiler.
+Or [build it with the proofs](CONTRIBUTING.md#building).
 
 ## Check a change
 
-From the root of a Git repository run `runewarn-git` for the staged changes,
-or `runewarn-git main...HEAD` for the branch. Both use Git's added lines.
-If a line changes, every mark on it counts. For whole files use `runewarn src/`.
+`runewarn-git` checks what is staged, `runewarn-git main...HEAD` what a branch adds. If a line was changed, the whole line counts.
+The names of new files count too. `runewarn src/` checks whole files.
 
-| Exit | What to do |
+| Exit | Meaning |
 |---|---|
-| 0 | Read the summary. Expected marks, old lines and skipped files can pass. |
-| 1 | Review the findings or a failed `--strict` requirement. |
-| 2 | The check did not finish. Fix the error and run it again. |
-
-For example, `runewarn` without a path prints `runewarn: no path given, see --help`.
-Use `runewarn --all --json src/` for every position. Use `--strict` to require
-at least one file, no skips and no marks. It also reports expected marks.
+| 0 | Nothing to look at. The last line says which files were not read. |
+| 1 | There is something to look at. |
+| 2 | Not finished, so not checked. |
 
 ## GitHub Actions
 
-Put this workflow on the default branch. Keep this job separate, with no
-checkout or other steps. The [event](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#pull_request_target)
-runs the trusted workflow. The Action checks its own release checksum, asks
-GitHub for the merge base and reads changed blobs without running the patch.
+Put this on the default branch, in a workflow of its own:
 
 ```yaml
 name: runewarn
@@ -97,11 +86,12 @@ jobs:
       - uses: BackendCat/runewarn@v0.1.0
 ```
 
+With `pull_request_target` a pull request can't change the workflow that checks it.
+The Action takes the changed files from Git as data. It doesn't check them out and runs nothing of them, so add no step that does.
+
 ## pre-commit
 
-Add this to `.pre-commit-config.yaml` and run `pre-commit install`.
-The first run downloads the same archive. The hook checks staged lines in
-regular files selected by [pre-commit](https://pre-commit.com/).
+For [pre-commit](https://pre-commit.com/), in `.pre-commit-config.yaml`:
 
 ```yaml
 repos:
@@ -111,44 +101,40 @@ repos:
       - id: runewarn
 ```
 
+## How often it stops a good change
+
+The last 1000 commits of 14 projects with many translations, such as Mastodon, MediaWiki, Signal and Nextcloud: it stopped **46 of 14000**, 13 in Mastodon and none in five others.
+Most had a stray character from copying. Some were right: soft hyphens, or direction marks around a name in Persian.
+
+Nextcloud also commits its built scripts, and 74 more commits stopped there. For such folders use [`exclude`](docs/usage.md#git).
+
 ## Guarantees
 
-In a build with proofs, the library gives every matching byte span in order
-for complete UTF-8 input of the declared length within the mark limit.
-It rejects invalid UTF-8, a wrong length or too many marks.
-
-Read the [set definition](specs/Lib.antt) and [context rules](specs/Context.antt).
-A caller can pass the wrong surrounding text and still satisfy the proof.
-The CLI, Git and Action use tests for these connections.
+In a build with proofs, the scan of a UTF-8 file finds every character of the set, at its exact place, or gives no result.
+You have to agree with [the set](specs/Lib.antt) and with [the places where a character is expected](specs/Context.antt).
+The way from Git to the scan and from there to the report is tested, not proved. [Each promise and what holds it](docs/guarantees.md).
 
 ## Limits
 
-The default checks Unicode 18 default ignorables, including bidi controls,
-selectors and tags. A mark can be expected in context and still matter.
-This misses look-alike letters and code hidden in plain sight. It does
-not unpack or explain minified code.
+- **Letters that look alike** pass, such as a Cyrillic `a`. So do ASCII control characters and unusual spaces; `--wide` finds the spaces.
+- **An expected character** can still be misplaced: a joiner inside a Persian word passes.
+- **Binary files are not read**, and neither is UTF-16. Of other encodings only the valid parts are read. The report names these files, but the exit is 0.
+- **Only files are checked**, not titles, descriptions or commit messages.
+- **A file** over 128 MiB or with over 262144 such characters gives exit 2.
 
-Invalid UTF-8 with NUL is skipped. Without NUL the valid stretches are checked.
-The CLI holds a file in memory. The limits are 128 MiB and 262144 marks
-per file. Exceeding either gives exit 2. Memory can run out. We rely on the compiler,
-the Unicode data and the operating system. A build without proofs omits
-the check of the contracts.
+### Compared to
 
-### When another tool is enough
-
-- For reading a diff in a browser, [GitHub](https://github.blog/changelog/2021-10-31-warning-about-bidirectional-unicode-text/) warns about bidirectional text.
-- For an existing Node project, [anti-trojan-source](https://github.com/lirantal/anti-trojan-source) checks bidi controls and selectors with npm tooling.
-- For Python bidi controls, enable [Ruff PLE2502](https://docs.astral.sh/ruff/rules/bidirectional-unicode/).
-- For unusual JavaScript spaces, [ESLint](https://eslint.org/docs/latest/rules/no-irregular-whitespace) lets you choose how to treat strings and comments.
-- For direction controls in Rust comments and literals, [rustc](https://doc.rust-lang.org/rustc/lints/listing/deny-by-default.html#text-direction-codepoint-in-comment) already denies them by default.
+- [GitHub](https://github.blog/changelog/2025-05-01-github-now-provides-a-warning-about-hidden-unicode-text/) needs no setup. It shows a warning above a file with hidden text. It stops nothing.
+- [anti-trojan-source](https://github.com/lirantal/anti-trojan-source) runs wherever Node does, has an ESLint plugin, and knows control characters and some look-alikes. It checks whole files and also reports emoji.
+- [Ruff](https://docs.astral.sh/ruff/rules/bidirectional-unicode/), [ESLint](https://eslint.org/docs/latest/rules/no-irregular-whitespace) and [rustc](https://doc.rust-lang.org/rustc/lints/listing/deny-by-default.html#text-direction-codepoint-in-comment) know what is a string and what is a comment. If you use one of them already, it may be enough: each covers a part of these characters, in its own language.
 
 ## Documentation
 
-- [Usage](docs/usage.md) covers exclusions, context and report formats.
-- [Guarantees](docs/guarantees.md) separates proofs, tests and assumptions.
-- [Contributing](CONTRIBUTING.md) explains builds, checks and releases.
-- [Changes](CHANGELOG.md) lists what shipped in each version.
+- [Usage](docs/usage.md): the characters, exceptions, report formats.
+- [Guarantees](docs/guarantees.md): what is proved, tested or assumed.
+- [Contributing](CONTRIBUTING.md): build, tests, release.
+- [Changes](CHANGELOG.md)
 
 ## License
 
-[MIT](LICENSE). See [third-party notices](THIRD-PARTY.md) for Unicode and Rattle.
+[MIT](LICENSE). [Third-party notices](THIRD-PARTY.md) for Unicode and Rattle.
