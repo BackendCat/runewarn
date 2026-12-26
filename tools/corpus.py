@@ -6,6 +6,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tarfile
+from urllib.parse import unquote
 
 
 def measure(exe, archive, scratch):
@@ -37,16 +38,19 @@ def measure(exe, archive, scratch):
 
 
 def batch(exe, names, totals, kinds):
-    proc = subprocess.run([exe, "--json", "--all", *sys.argv[4:], *names], stdout=subprocess.PIPE,
+    proc = subprocess.run([exe, "--json", "--all", *sys.argv[4:], "--", *names], stdout=subprocess.PIPE,
                           timeout=45, check=False)
     report = json.loads(proc.stdout)
     counts = report["counts"]
-    assert counts["text"] + counts["binary"] + counts["errors"] == len(names)
-    assert proc.returncode == (2 if counts["errors"] else int(bool(counts["binary"] + counts["review"])))
+    assert counts["files"] == len(names)
+    assert sum(counts[k + "_files"] for k in ("clear", "accepted", "review", "skipped", "error")) == len(names)
+    strict = "--strict" in sys.argv[4:]
+    review = counts["review"] or (strict and counts["clear_files"] != len(names))
+    assert proc.returncode == (2 if counts["error_files"] else int(bool(review)))
     totals.update(counts)
     content = {}
     for event in report["events"]:
-        path = event["path"]
+        path = unquote(event["path"], errors="surrogateescape")
         source = names[path]
         kind = event["kind"]
         code = event.get("code", "")
