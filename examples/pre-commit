@@ -22,7 +22,7 @@ git diff --raw --no-abbrev --no-renames --no-ext-diff --no-textconv --ignore-sub
 # One raw record per destination. No checkouts, filters or submitted scripts.
 while IFS= read -r -d '' meta; do
     IFS= read -r -d '' path || exit 2
-    read -r old mode old_id id status <<<"$meta"
+    read -r _ mode _ id _ <<<"$meta"
     case "/$path/" in
         *//*|*/../*|*/./*|*/.git/*) echo 'Invalid Git path' >&2; exit 2 ;;
     esac
