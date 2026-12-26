@@ -131,8 +131,11 @@ fn conjunct(before: &str, after: &str, code: u32) -> bool {
         .map(u32::from)
         .find(|&c| code != 0x200c || kind(c) != b'N')
         .unwrap_or(0);
-    let boundary =
-        after.is_empty() || (following <= 127 && (following as u8).is_ascii_whitespace());
+    let boundary = after.is_empty()
+        || (following <= 127 && {
+            let b = following as u8;
+            b.is_ascii_whitespace() || (b.is_ascii_punctuation() && b != b'_')
+        });
     let virama = if kind(v) == b'V' { script(v) } else { 0 };
     scan::conjunct(code, letter(base), virama, letter(following), boundary)
 }
