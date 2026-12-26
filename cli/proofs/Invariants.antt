@@ -1,0 +1,11 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.cli.crate.given use input-read-given
+
+-- No restriction on other sessions. through_eof specifies this reader's own calls.
+abbrev pub input-read {𝓁} : input-read-given {𝓁}
+input-read = record {
+    File-ghosts = record { allows = λ _ _. Unit {_} };
+    AnyRead-ghosts = record { allows = λ _ _. Unit {_} };
+}

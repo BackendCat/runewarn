@@ -1,0 +1,14 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.cli.crate.needs use input-read-new-reader-requires-clause-agree-goal,
+    input-read-new-reader-requires-clause-allowed-goal, input-read-into_inner-requires-goal
+
+pub input-read-new-reader-requires-clause-agree {𝓁} : input-read-new-reader-requires-clause-agree-goal {𝓁}
+input-read-new-reader-requires-clause-agree _ _ = (λ it. it, λ it. it)
+
+pub input-read-into_inner-requires {𝓁} : input-read-into_inner-requires-goal {𝓁}
+input-read-into_inner-requires _ _ = (λ it. it, λ it. it)
+
+pub input-read-new-reader-requires-clause-allowed {𝓁} : input-read-new-reader-requires-clause-allowed-goal {𝓁}
+input-read-new-reader-requires-clause-allowed _ _ _ _ _ _ _ _ _ _ = tt

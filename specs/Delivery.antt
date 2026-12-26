@@ -1,3 +1,6 @@
+from Rattle.std.specs.System.Fs.Clauses use OpenFile, ReadsHeld
+from Rattle.std.specs.System.Io.Streams use Received, Tries
+from RattleGenerated.Prelude use Ok, Option
 from RattleGenerated.Prelude use
     Bool, List, [], cond, eqb, false, length, ltb, not, true, ℕ, ◌&&◌, ◌+◌, ◌<◌, ◌||◌, ◌∷◌, ◌≡◌, ◌≤◌
 
@@ -30,3 +33,7 @@ policy total clean review binary errors strict skip stale =
            || (strict && (eqb total 0 || not (eqb clean total)))) 1
     (cond (eqb total 0 || ltb 0 binary) 3
     (cond (eqb clean total) 0 4)))
+
+abbrev pub ReadThrough : Option OpenFile → List ℕ → Option OpenFile → Type 0
+ReadThrough before bytes after =
+    (middle : Option OpenFile) × Received ReadsHeld before bytes middle × Tries ReadsHeld middle (Ok 0) after

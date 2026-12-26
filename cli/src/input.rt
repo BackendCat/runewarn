@@ -1,5 +1,5 @@
 use std::fs::{File, OpenOptions};
-use std::io::{Read, ErrorKind};
+use std::fs::logged::Reader;
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::path::PathBuf;
 
@@ -22,27 +22,14 @@ pub struct Input {
 }
 
 pub fn read(path: &PathBuf) -> Result<Input, &'static str> {
-    let mut file = OpenOptions::new().read(true).custom_flags(NOFOLLOW | NONBLOCK)
+    let file = OpenOptions::new().read(true).custom_flags(NOFOLLOW | NONBLOCK)
         .open(path).map_err(|_| "cannot open regular file")?;
     let start = stamp(&file)?;
     let declared = start.0 as usize;
     if declared > MAX_BYTES { return Err("over 128 MiB"); }
 
-    let mut bytes = Vec::with_capacity(declared);
-    let mut chunk = [0u8; 65536];
-    loop {
-        let last = match file.read(&mut chunk) {
-            Ok(n) => n,
-            Err(e) if e.kind() == ErrorKind::Interrupted => continue,
-            Err(_) => return Err("read failed"),
-        };
-        if last == 0 {
-            if bytes.len() != declared { return Err("short read"); }
-            if stamp(&file)? != start { return Err("changed during read"); }
-            return Ok(Input { bytes, declared, last });
-        }
-        if !hidden::feed(&mut bytes, &chunk[..last], declared) {
-            return Err("longer than declared");
-        }
-    }
+    let mut reader = Reader::new(file);
+    let (bytes, last) = hidden::through_eof(&mut reader, declared).ok_or("read failed or size changed")?;
+    if stamp(&reader.into_inner())? != start { return Err("changed during read"); }
+    Ok(Input { bytes, declared, last })
 }

@@ -1,5 +1,7 @@
 #![targets("x86_64-linux")]
 #![total]
+use std::fs::logged::Reader;
+use std::io::Read;
 
 pub fn ignorable(c: u32) -> bool
     ensures { result ≡ specs.ignorable c }
@@ -304,4 +306,23 @@ pub fn exit_code(state: u8, written: bool) -> u8
     ensures { result ≡ cond written (cond (eqb state 1) 1 (cond (eqb state 2) 2 0)) 2 }
 {
     if !written || state == 2 { 2 } else if state == 1 { 1 } else { 0 }
+}
+
+// Filling the declared size is insufficient. A further nonempty request must return zero.
+#[partial]
+pub fn through_eof(reader: &mut Reader, declared: usize) -> Option<(Vec<u8>, usize)>
+    ensures {
+        (bytes : List ℕ) (last : ℕ) → result ≡ Some (bytes, last)
+        → (length bytes ≡ declared) × (last ≡ 0) × specs.ReadThrough reader.old bytes reader.new
+    }
+{
+    let mut bytes = vec![0u8; declared];
+    if let Err(_) = reader.read_exact(bytes.as_mut_slice()) {
+        return None;
+    }
+    let mut probe = [0u8; 1];
+    match reader.read(&mut probe) {
+        Ok(n) if n == 0 => Some((bytes, n)),
+        _ => None,
+    }
 }
