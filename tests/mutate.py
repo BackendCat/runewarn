@@ -1,0 +1,31 @@
+"""Prepare a fresh, isolated copy with one changed executable expression."""
+
+from pathlib import Path
+import shutil
+import sys
+
+changes = [
+    ("c == 0xad", "c == 0xae"),
+    ("c <= 0xe0fff", "c < 0xe0fff"),
+    ("chunk.len() > declared", "chunk.len() >= declared"),
+    ("bytes.len() != declared", "bytes.len() < declared"),
+    ("Err(_) => None", "Err(_) => Some(Vec::new())"),
+    ("hits.len() == limit", "hits.len() > limit"),
+    ("hits.push((at, end, c))", "hits.push((end, end, c))"),
+    ("row.len()] == row", "row.len()] != row"),
+    ("0xfeff && at == 0", "0xfeff && at <= 1"),
+    ("form == 0 || form == shape", "form == 1 || form == shape"),
+]
+
+root = Path(__file__).resolve().parents[1]
+dest = Path(sys.argv[1])
+old, new = changes[int(sys.argv[2]) - 1]
+dest.mkdir()
+for name in ("MODULE.bazel", "BUILD.bazel"):
+    shutil.copyfile(root / name, dest / name)
+for name in ("proofs", "specs", "src"):
+    shutil.copytree(root / name, dest / name)
+lib = dest / "src/lib.rt"
+original = lib.read_text()
+assert original.count(old) == 1
+lib.write_text(original.replace(old, new))
