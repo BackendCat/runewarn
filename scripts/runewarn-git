@@ -44,6 +44,8 @@ scanner=${RUNEWARN:-}
 [[ -n $scanner ]] || scanner=$(command -v runewarn) || fail 'runewarn is not on the PATH'
 [[ $scanner == /* ]] || fail 'the PATH leads to runewarn by a relative folder'
 
+# The hook and runewarn.exclude use Git pathspec magic, even in a literal-path shell.
+unset GIT_LITERAL_PATHSPECS
 patterns=("$@")
 while IFS= read -r -d '' pattern; do
     patterns+=(":(top,exclude)$pattern")

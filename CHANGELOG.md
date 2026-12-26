@@ -5,6 +5,8 @@
 - With `diff.relative` enabled, running `runewarn-git` from a subfolder
   could miss changes elsewhere in the repository. Check staged changes
   or the same commit range again with 0.2.1.
+- Ignore `GIT_LITERAL_PATHSPECS`. It could make an exclusion or the
+  pre-commit hook skip every file.
 
 ## 0.2.0 - 2026-12-26
 

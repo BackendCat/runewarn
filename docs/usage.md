@@ -131,6 +131,8 @@ text repeats. Old marks still count toward the per-file limit.
 From a subfolder, the check still covers the whole repository, even with
 `diff.relative` set. Patterns after `--` are relative to the current folder
 unless they start at the top, as in `:(top)src/`.
+`runewarn-git` ignores `GIT_LITERAL_PATHSPECS` so that exclusions and the
+pre-commit hook work. Use `:(literal)` for a literal file name.
 
 Before the range, `--wide` selects the scanner's wider set. For example,
 `runewarn-git --wide main...HEAD -- '*.py' '*.swift'` also checks for
