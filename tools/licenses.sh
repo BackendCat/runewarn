@@ -1,33 +1,40 @@
-#!/usr/bin/env bash
-# Read material from the same upstream sources used for the build.
+#!/bin/bash
+# Prints the licences of all code and data by others that the built program contains.
+# Rattle's library is linked into each program. Not every part of it is in this one, but all its licences are given, since
+# that is simpler to keep true than a choice.
 set -euo pipefail
+
 cd "$(dirname "$0")/.."
-export LC_ALL=C
-up=.cache/upstream
-passhash=${PASSHASH:-.cache/passhash}
-unicode=${UNICODE_LICENSE:-.cache/Unicode-License.txt}
-rev=b2ea0442c9769d2a63950806354c7e241262e7b1
-[[ $(git -C "$passhash" rev-parse 'v0.2.0^{commit}') == "$rev" ]] || exit 1
-digest=$(sha256sum <"$unicode")
-[[ ${digest%% *} == e7a93b009565cfce55919a381437ac4db883e9da2126fa28b91d12732bc53d96 ]] || {
-    echo "Review the Unicode licence before changing its recorded digest" >&2
-    exit 1
+upstream=.cache/upstream
+
+echo "runewarn is under the MIT license, in the file LICENSE beside this one."
+echo "It contains tables made from the Unicode Character Database, and code of Rattle's library, under the licenses below."
+
+# The same text often lies in several folders.
+declare -A printed
+print() {
+  test -s "$2"
+  hash=$(sha256sum < "$2")
+  printf '\n%s\n%s\n\n' "$(printf '=%.0s' {1..80})" "$1"
+  if [[ -n ${printed[$hash]:-} ]]; then
+    echo "The same text as for ${printed[$hash]}."
+    return
+  fi
+  printed[$hash]=$1
+  cat "$2"
 }
-
-printf 'Unicode 18.0 data (https://www.unicode.org/license.txt)\n\n'
-cat "$unicode"
-for path in LICENSE hashing/licenses/sha2-MIT; do
-    printf '\nBackendCat/passhash v0.2.0, %s\n\n' "$path"
-    git -C "$passhash" show "$rev:$path"
+print "Unicode Character Database 18.0, https://www.unicode.org/license.txt" tools/licenses/unicode.txt
+print "Rattle, https://github.com/anthropics/rattle" $upstream/LICENSE
+print "Rattle: NOTICE" $upstream/NOTICE
+print "Rattle: rattle/NOTICE" $upstream/rattle/NOTICE
+# The texts for what lies close to other projects are in third_party, not in the library itself.
+others=("$upstream"/rattle/third_party/{bumpalo,crossbeam,fdlibm,flume,rustix})
+for project in "${others[@]}"; do
+  compgen -G "$project/LICENSE*" >/dev/null || { echo "Missing licenses in $project" >&2; exit 1; }
 done
-
-# Include the standard library notices and the separately stored sources.
-{
-    printf '%s\0' "$up"/{LICENSE,NOTICE,rattle/NOTICE}
-    find "$up/rattle/library" "$up"/rattle/third_party/{bumpalo,crossbeam,fdlibm,flume,rustix} \
-        -type f ! -name '*.rt' \( -iname '*license*' -o -iname 'copying*' \
-            -o -iname 'copyright*' -o -iname 'notice*' \) -print0
-} | sort -zu | while IFS= read -r -d '' path; do
-    printf '\nRattle, %s\n\n' "${path#"$up/"}"
-    cat "$path"
-done
+find "$upstream/rattle/library" "${others[@]}" -type f -path '*/third_party/*' ! -name '*.rt' \
+  \( -iname '*license' -o -iname 'license*' -o -iname 'copying*' -o -iname 'copyright*' -o -iname 'notice*' \) -print0 |
+  LC_ALL=C sort -z |
+  while IFS= read -r -d '' file; do
+    print "Rattle: ${file#"$upstream/"}" "$file"
+  done
