@@ -1,0 +1,21 @@
+name: Hidden characters
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  changed:
+    # Use an ephemeral runner image with trusted copies of hidden and
+    # examples/pre-commit (installed as hidden-git) on its absolute PATH.
+    runs-on: [self-hosted, linux, x64, hidden]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Scan changed blobs
+        shell: bash
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: hidden-git "$BASE" "$HEAD"
