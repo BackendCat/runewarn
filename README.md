@@ -137,7 +137,7 @@ The way from Git to the scan and from there to the report is tested, not proved.
   but an embedding or isolate around a name is always reported, since the same characters can make code read in another order.
   If your translations use them, [leave these folders out](docs/usage.md#right-to-left-translations).
 - **An expected character** can still be misplaced: a joiner inside a Persian word passes.
-- **Binary files are not read**, and neither is UTF-16. Of other encodings only the valid parts are read. The report names these files, but the exit is 0.
+- **Use UTF-8.** Valid UTF-8 is scanned even with NUL. Invalid files with NUL in the first 8000 bytes are skipped. Other valid stretches can trigger review.
 - **Only files are checked**, not titles, descriptions or commit messages.
 - **A file** over 128 MiB or with over 262144 such characters gives exit 2. So does one with very many and a path of over 500 bytes.
 
