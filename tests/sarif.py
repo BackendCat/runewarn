@@ -19,7 +19,7 @@ for status, args in [
     (0, ["plain"]),
     (2, ["--wide", "--all", "sample.js", "binary", "missing", "pipe", "link", name]),
     (1, ["--strict", "emoji", "latin"]),
-    (1, ["--all", "tree", os.path.abspath("sample.js")]),
+    (1, ["--all", "walk/sub", os.path.abspath("sample.js")]),
 ]:
     result = subprocess.run([exe, "--sarif", *args], capture_output=True, timeout=10)
     assert result.returncode == status
