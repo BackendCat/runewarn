@@ -38,19 +38,31 @@ if [[ -n $RUNEWARN_TOKEN ]]; then
     export GIT_CONFIG_VALUE_0
 fi
 git fetch -q --depth=1 --no-tags --filter=blob:none origin "$fork" "$head" || fail 'the commits could not be fetched'
-# All changed files in one go. If this Git can't, each is fetched when it is read. An empty list would fetch the whole repository.
-git diff --raw --no-abbrev -M100% -z --diff-filter=d "$fork" "$head" -- | tr '\0' '\n' |
-    awk '/^:[0-7]+ [0-7]+ [0-9a-f]+ [0-9a-f]+ [AMT]/ { if ($1 != ":160000" && $3 !~ /^0+$/) print $3; if ($2 != "160000") print $4 }' |
-    sort -u >"$work/wanted"
+patterns=()
+while IFS= read -r pattern; do
+    [[ -z ${pattern//[[:space:]]/} ]] || patterns+=(":(top,exclude)$pattern")
+done <<<"${RUNEWARN_EXCLUDE:-}"
+
+# Read NUL-delimited records so that names cannot be mistaken for object IDs.
+# Batch the same blobs the scanner will ask for. Git can also fetch them on demand.
+git diff --raw --no-abbrev -M100% -z --no-ext-diff --no-textconv --diff-filter=d "$fork" "$head" -- "${patterns[@]}" >"$work/changes"
+while IFS= read -r -d '' meta; do
+    read -r previous mode old new status <<<"$meta"
+    IFS= read -r -d '' _ || fail 'missing path'
+    if [[ $status == [RC]* ]]; then
+        IFS= read -r -d '' _ || fail 'missing destination'
+        continue
+    fi
+    if [[ $mode == 160000 ]]; then continue; fi
+    if [[ $previous != :160000 && $old == *[!0]* ]]; then echo "$old"; fi
+    echo "$new"
+done <"$work/changes" | sort -u >"$work/wanted"
+# git fetch --stdin with no names would fetch the whole project.
 if [[ -s $work/wanted ]]; then
     git -c fetch.negotiationAlgorithm=noop fetch -q origin --no-tags --no-write-fetch-head --recurse-submodules=no \
         --filter=blob:none --stdin <"$work/wanted" 2>/dev/null || true
 fi
 
-patterns=()
-while IFS= read -r pattern; do
-    [[ -z ${pattern//[[:space:]]/} ]] || patterns+=(":(top,exclude)$pattern")
-done <<<"${RUNEWARN_EXCLUDE:-}"
 status=0
 RUNEWARN=$program timeout 900 "$here/runewarn-git" --github "$fork" "$head" -- "${patterns[@]}" || status=$?
 case $status in

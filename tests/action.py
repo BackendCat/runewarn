@@ -133,6 +133,9 @@ out = action(1, RUNEWARN_EXCLUDE="tests/\n\n  \n")
 assert out.count("::error") == 1 and "left out" in out
 assert "accepted: 1 file" in action(0, b=clean)
 assert "0 files" in action(0, b=fork)
+excluded = root / "excluded-trace"
+assert "0 files" in action(0, RUNEWARN_EXCLUDE="*", GIT_TRACE=str(excluded))
+assert excluded.read_text().count("fetch -q") == 1
 for more in [dict(event="push"), dict(b="3" * 40), dict(b="HEAD"), dict(b="--upload-pack=x"), dict(a=f"$(touch '{ran}')")]:
     out = action(2, **more)
     assert "::error::runewarn: " in out, out
