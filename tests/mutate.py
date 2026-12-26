@@ -23,6 +23,10 @@ changes = [
     ("if errors > 0", "if errors > 1"),
     ("if clean == entries.len()", "if clean <= entries.len()"),
     ("if !written || state == 2", "if written || state == 2"),
+    ("Ok(n) if n == 0", "Ok(n) if n <= 1"),
+    ("probe = [0u8; 1]", "probe = [0u8; 0]"),
+    ("!same_path(name, &entry.0)", "!same_path(name, name)"),
+    ("pending.next().is_none()", "true"),
 ]
 
 root = Path(__file__).resolve().parents[1]

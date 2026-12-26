@@ -326,3 +326,20 @@ pub fn through_eof(reader: &mut Reader, declared: usize) -> Option<(Vec<u8>, usi
         _ => None,
     }
 }
+
+fn same_path(x: &[u8], y: &[u8]) -> bool
+    ensures { result ≡ true ↔ x.now ≡ y.now }
+{
+    x == y
+}
+
+pub fn accounted(names: &[Vec<u8>], entries: &[Entry]) -> bool
+    ensures { result ≡ true ↔ names.now ≡ specs.paths entries.now }
+{
+    let mut pending = names.iter();
+    for entry in entries {
+        let Some(name) = pending.next() else { return false; };
+        if !same_path(name, &entry.0) { return false; }
+    }
+    pending.next().is_none()
+}

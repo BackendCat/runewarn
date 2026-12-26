@@ -9,7 +9,7 @@ from Rattle.hidden.specs use marked
 
 from Rattle.core.specs.Lemmas.Auto use with_lists
 
-from Rattle.hidden.crate.needs use marked-returns-goal
+from Rattle.hidden.crate.needs use marked-returns-goal, same_path-returns-goal
 from Rattle.hidden.crate.needs use occurs-returns-goal
 from Rattle.core.specs.Lemmas.Traits.CmpLists use list_eq_itself, same_if_list_eq
 from native.Bool use eqb
@@ -90,3 +90,9 @@ occurs-returns known =
      λ occurs.
         let self = list_eq_itself eqb known.args.row.now (λ x. grind_qf) in
         grind_qf self)
+
+
+pub same_path-returns {𝓁} : same_path-returns-goal {𝓁}
+same_path-returns known =
+    (λ yes. same_if_list_eq eqb known.args.x.now known.args.y.now grind_qf (λ x y same. grind_qf),
+     λ same. grind_qf (list_eq_itself eqb known.args.y.now (λ x. grind_qf)))

@@ -110,6 +110,7 @@ struct Review {
     opts: Options,
     tables: Tables,
     report: Report,
+    delivered: Vec<Vec<u8>>,
     entries: Vec<hidden::Entry>,
 }
 
@@ -128,14 +129,23 @@ fn run(mut opts: Options) -> io::Result<u8> {
     let mut paths = std::mem::take(&mut opts.paths);
     paths.reverse();
     let report = Report::open(opts.format)?;
-    let mut review = Review { opts, tables: Tables::load(), report, entries: Vec::new() };
+    let mut review = Review { opts, tables: Tables::load(), report, delivered: Vec::new(), entries: Vec::new() };
     while let Some(path) = paths.pop() {
-        match fs::symlink_metadata(&path) {
-            Ok(info) if info.is_dir() && !review.opts.files0 => review.directory(&path, &mut paths)?,
-            Ok(info) if info.is_file() => review.file(&path)?,
+        let info = fs::symlink_metadata(&path);
+        if !review.opts.files0 && matches!(&info, Ok(meta) if meta.is_dir()) {
+            review.directory(&path, &mut paths)?;
+            continue;
+        }
+        review.delivered.push(path.as_os_str().as_bytes().to_vec());
+        match info {
+            Ok(meta) if meta.is_file() => review.file(&path)?,
             Ok(_) => review.error(&path, "expected regular file, check links and special files")?,
             Err(_) => review.error(&path, "cannot stat path, check spelling and access")?,
         }
+    }
+    if !hidden::accounted(&review.delivered, &review.entries) {
+        let _ = writeln!(io::stderr(), "hidden: results do not match delivered paths");
+        return Ok(2);
     }
     for item in &review.opts.approvals {
         if !item.used {
@@ -155,16 +165,21 @@ impl Review {
         self.report.event(raw, &path_id(raw), "error", message, None, "", 1)
     }
 
+    fn directory_error(&mut self, dir: &PathBuf, message: &str) -> io::Result<()> {
+        self.delivered.push(dir.as_os_str().as_bytes().to_vec());
+        self.error(dir, message)
+    }
+
     fn directory(&mut self, dir: &PathBuf, paths: &mut Vec<PathBuf>) -> io::Result<()> {
         let children = match fs::read_dir(dir) {
             Ok(children) => children,
-            Err(_) => return self.error(dir, "cannot list directory"),
+            Err(_) => return self.directory_error(dir, "cannot list directory"),
         };
         let mut names = Vec::new();
         for child in children {
             match child {
                 Ok(entry) => names.push(entry.path().as_os_str().as_bytes().to_vec()),
-                Err(_) => self.error(dir, "cannot read directory entry")?,
+                Err(_) => self.directory_error(dir, "cannot read directory entry")?,
             }
         }
         names.sort();

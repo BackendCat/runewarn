@@ -37,3 +37,7 @@ policy total clean review binary errors strict skip stale =
 abbrev pub ReadThrough : Option OpenFile → List ℕ → Option OpenFile → Type 0
 ReadThrough before bytes after =
     (middle : Option OpenFile) × Received ReadsHeld before bytes middle × Tries ReadsHeld middle (Ok 0) after
+
+abbrev pub paths : List Entry → List (List ℕ)
+paths [] = []
+paths (e ∷ es) = e.0 ∷ paths es
