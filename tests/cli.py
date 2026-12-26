@@ -140,4 +140,10 @@ put("source", "x\u202e" * 500)
 lines = subprocess.run([exe, "source"], capture_output=True, timeout=5).stdout.splitlines()
 assert len(lines) == 2 and b"500 here" in lines[0]
 assert len(manifest(1, b"source\0")["events"]) == 500
+paths = ["binary"] * 15
+for flags, length in [([], 5), (["--all"], 16)]:
+    out = subprocess.run([exe, *flags, *paths], timeout=5, capture_output=True)
+    assert out.returncode == 1 and len(out.stdout.splitlines()) == length
+    assert b"15 binary" in out.stdout and (b"12 more" in out.stdout) == (length == 5)
+assert len(manifest(1, b"binary\0" * 15)["events"]) == 15
 print("CLI checks passed")

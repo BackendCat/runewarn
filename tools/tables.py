@@ -86,6 +86,9 @@ def make_tables(files, out):
     runs = bytearray()
     for value, group in itertools.groupby(marks + scripts + joining):
         runs.extend(struct.pack("<IB", sum(1 for _ in group), value))
+    for name in names.values():
+        if not name.isascii() or not name.isprintable() or any(ch in name for ch in ('"', chr(92), '%')):
+            raise ValueError("unsafe character name")
     labels = "".join(f"{c} {name}\n" for c, name in sorted(names.items()))
     sequences = bytearray()
     for source in ("StandardizedVariants", "emoji-variation-sequences",

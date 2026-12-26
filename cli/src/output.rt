@@ -7,6 +7,8 @@ pub struct Report {
     format: Format,
     sink: BufWriter<Stdout>,
     emitted: bool,
+    omitted: usize,
+    samples: usize,
     pub review: usize,
     pub expected: usize,
     pub allowed: usize,
@@ -35,6 +37,7 @@ pub fn path_id(bytes: &[u8]) -> String {
 
 // A runner decodes these escapes once. Invalid UTF-8 has no runner file name.
 fn property(bytes: &[u8]) -> Option<String> {
+    if bytes.is_empty() { return None; }
     let text = std::str::from_utf8(bytes).ok()?;
     let mut out = String::new();
     for ch in text.chars() {
@@ -76,11 +79,22 @@ impl Report {
             Format::Json => sink.write_all(b"{\"events\":[")?,
             Format::Sarif => sink.write_all(b"{\"version\":\"2.1.0\",\"runs\":[{\"tool\":{\"driver\":{\"name\":\"hidden\"}},\"columnKind\":\"unicodeCodePoints\",\"results\":[")?,
         }
-        Ok(Self { format, sink, emitted: false, review: 0, expected: 0, allowed: 0, stale: 0 })
+        Ok(Self { format, sink, emitted: false, omitted: 0, samples: 0, review: 0, expected: 0, allowed: 0, stale: 0 })
     }
 
     pub fn compact(&self) -> bool {
         matches!(self.format, Format::Text)
+    }
+
+    pub fn binary(&mut self, raw: &[u8], all: bool) -> io::Result<()> {
+        if !all && self.compact() {
+            if self.samples == 3 {
+                self.omitted += 1;
+                return Ok(());
+            }
+            self.samples += 1;
+        }
+        self.event(raw, &path_id(raw), "binary", "NUL byte, verify file type", None, "", 1)
     }
 
     // Paths arrive percent encoded. Names are fixed ASCII from the checked table
@@ -148,6 +162,9 @@ impl Report {
         let summary = format!("\"profile\":\"{}\",\"status\":\"{}\",\"counts\":{}", profile, status, counts);
         match self.format {
             Format::Text | Format::Github => {
+                if self.omitted > 0 {
+                    writeln!(self.sink, "{} more binary files. Use --all for paths.", self.omitted)?;
+                }
                 writeln!(self.sink, "{} ({})  {} text, {} to review in {} files, {} expected, {} allowed, {} binary, {} errors, {} stale",
                     status, profile, text, self.review, flagged, self.expected, self.allowed, binary, errors, self.stale)?;
             }

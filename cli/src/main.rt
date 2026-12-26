@@ -25,7 +25,7 @@ git ls-files -z | hidden --files0 [OPTIONS]
 Review invisible characters in UTF-8 text. Directories include dotfiles.
   --wide         add non-ASCII spacing, C1, braille blank and noncharacters
   --dicp         default Unicode Default_Ignorable_Code_Point set
-  --all          list every position including expected and approved marks
+  --all          list every position and binary path, including accepted hits
   --strict       fail on any hit, binary or empty scope
   --files0       read NUL-terminated file names from stdin, no directories
   --allow FILE   trusted approvals as JSON lines
@@ -197,7 +197,7 @@ impl Review {
         let raw = path.as_os_str().as_bytes();
         let bytes = input.bytes.as_slice();
         let kind = if bytes.contains(&0) {
-            self.report.event(raw, &path_id(raw), "binary", "NUL byte, verify file type", None, "", 1)?;
+            self.report.binary(raw, self.opts.all)?;
             hidden::BINARY
         } else {
             match hidden::scan(bytes, input.declared, LIMIT, self.opts.wide) {
