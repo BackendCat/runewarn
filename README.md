@@ -117,7 +117,7 @@ The way from Git to the scan and from there to the report is tested, not proved.
 ## Limits
 
 - **Letters that look alike** pass, such as a Cyrillic `a`. So do unusual spaces, which `--wide` finds.
-- **ASCII control characters** pass, also a carriage return in the middle of a line, which ends a comment in JavaScript too.
+- **ASCII control characters** pass, except a carriage return in the middle of a line.
 - **An expected character** can still be misplaced: a joiner inside a Persian word passes.
 - **Binary files are not read**, and neither is UTF-16. Of other encodings only the valid parts are read. The report names these files, but the exit is 0.
 - **Only files are checked**, not titles, descriptions or commit messages.

@@ -30,7 +30,8 @@ reserved positions, and U+0085, U+2028 and U+2029. JavaScript or C# end a
 line at these three, Git and most viewers don't. `--wide` adds the other
 non-ASCII white space, C1 controls, U+2800 BRAILLE PATTERN BLANK and
 noncharacters. Neither set includes ASCII
-control characters such as NUL, escape or a lone carriage return. A valid UTF-8 file with NUL is checked in full.
+control characters such as NUL or escape. The program adds U+000D where
+text follows it on the same line, since many languages end a line there. A valid UTF-8 file with NUL is checked in full.
 
 The name of a file is checked by the same rules if it is new, and always
 if whole files are checked. A byte order mark is never expected in a name.

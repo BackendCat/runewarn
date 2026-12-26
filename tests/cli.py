@@ -57,6 +57,18 @@ assert kinds(0, "skipped", "late") == ["binary"]
 # These end a line of JavaScript or C#, and Git shows none of them.
 put("breaks", "// one\u2028two()\n// one\u2029two()\n// one\u0085two()\n")
 assert [e["code"] for e in doc(1, "review", "breaks")["events"]] == ["U+2028", "U+2029", "U+0085"]
+# So does a carriage return, unless a line feed follows. A file with old Macintosh line ends is one line for Git.
+put("return", "// one\rtwo()\r\nthree\r\r\n\rfour\nfive\r")
+assert [(e["code"], e["line"], e["column"]) for e in doc(1, "review", "return")["events"]] == [("U+000D", 1, 7), ("U+000D", 3, 1)]
+put("return", "one\r\ntwo\r\n")
+assert kinds(0, "clean", "--strict", "return") == []
+put("return", b"a\r\xffb\r\xe2\x80\xaec\r")
+assert [(e.get("code"), e.get("byte")) for e in doc(1, "review", "return")["events"]] == [(None, None), ("U+000D", 1), ("U+000D", 4), ("U+202E", 5)]
+put("return", "a\rb\nc\n")
+assert kinds(0, "accepted", "--all", "--lines0", data=b"return\0002-2\0") == ["old"]
+put("return", "a\r" * 300000)
+out = call(1, "return").stdout.splitlines()
+assert len(out) == 2 and out[0].startswith(b"return:1:2: 299999 times U+000D CARRIAGE RETURN"), out
 # Other encodings: each valid stretch is read, with the right place.
 put("latin", b"# \xe9t\xe9\nname\n")
 assert kinds(0, "skipped", "latin") == ["encoding"]

@@ -142,6 +142,23 @@ fn options() -> Result<Options, &'static str> {
     Ok(opts)
 }
 
+// Adds each carriage return that no line feed follows. It ends a line for many compilers, but not for Git.
+// The set of the library is about single characters, so this pair is looked for here.
+fn with_returns(text: &str, text_follows: bool, mut hits: Vec<(usize, usize, u32)>) -> Vec<(usize, usize, u32)> {
+    let bytes = text.as_bytes();
+    if !bytes.contains(&b'\r') { return hits; }
+    let mut inside = text_follows;
+    for i in (0..bytes.len()).rev() {
+        match bytes[i] {
+            b'\n' => inside = false,
+            b'\r' => if inside { hits.push((i, i + 1, 0x0d)); },
+            _ => inside = true,
+        }
+    }
+    hits.sort();
+    hits
+}
+
 struct Review {
     strict: bool,
     wide: bool,
@@ -254,11 +271,15 @@ impl Review {
             }
             Ok(text) => match runewarn::scan(bytes, input.declared, LIMIT, self.wide) {
                 None => return self.error(raw, "has more than 262144 invisible characters"),
-                Some(hits) if hits.is_empty() => runewarn::CLEAR,
-                Some(hits) => if self.findings(item, bytes, &[(0, text, hits)])? { runewarn::REVIEW } else { runewarn::ACCEPTED },
+                Some(hits) => {
+                    let hits = with_returns(text, false, hits);
+                    if hits.is_empty() { runewarn::CLEAR }
+                    else if self.findings(item, bytes, &[(0, text, hits)])? { runewarn::REVIEW }
+                    else { runewarn::ACCEPTED }
+                }
             },
             Err(_) => {
-                let Some(parts) = self.stretches(bytes) else {
+                let Some(parts) = self.stretches(bytes, true) else {
                     return self.error(raw, "has more than 262144 invisible characters");
                 };
                 self.report.event(raw, Kind::Encoding, Kind::Encoding.meaning(), None)?;
@@ -274,7 +295,7 @@ impl Review {
     fn name(&mut self, raw: &[u8]) -> io::Result<u8> {
         let mut verdict = runewarn::CLEAR;
         // A name has a few thousand bytes at most, so the limit of marks is out of reach.
-        for (offset, text, hits) in self.stretches(raw).unwrap_or_default() {
+        for (offset, text, hits) in self.stretches(raw, false).unwrap_or_default() {
             for (start, stop, code) in hits {
                 // A byte order mark has no place in a name.
                 let expected = code != 0xfeff && self.tables.expected(text, start, stop, code);
@@ -288,7 +309,7 @@ impl Review {
     }
 
     // Text that is not UTF-8 as a whole: each valid stretch is scanned for itself.
-    fn stretches<'a>(&self, bytes: &'a [u8]) -> Option<Vec<(usize, &'a str, Vec<(usize, usize, u32)>)>> {
+    fn stretches<'a>(&self, bytes: &'a [u8], returns: bool) -> Option<Vec<(usize, &'a str, Vec<(usize, usize, u32)>)>> {
         let mut out = Vec::new();
         let mut room = LIMIT;
         let mut at = 0;
@@ -299,11 +320,11 @@ impl Review {
                 Err(e) => (e.valid_up_to(), e.error_len().unwrap_or(rest.len() - e.valid_up_to())),
             };
             let part = &rest[..size];
-            let hits = runewarn::scan(part, size, room, self.wide)?;
-            if !hits.is_empty() {
-                room -= hits.len();
-                out.push((at, std::str::from_utf8(part).ok()?, hits));
-            }
+            let mut hits = runewarn::scan(part, size, room, self.wide)?;
+            room -= hits.len();
+            let text = std::str::from_utf8(part).ok()?;
+            if returns { hits = with_returns(text, bad > 0, hits); }
+            if !hits.is_empty() { out.push((at, text, hits)); }
             at += size + bad;
         }
         Some(out)

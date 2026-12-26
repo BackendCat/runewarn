@@ -69,6 +69,8 @@ PROGRAM = [
     ("output.rt", "last.line == p.line", "last.line <= p.line"),
     ("input.rt", "declared > MAX_BYTES", "declared > MAX_BYTES + 1"),
     ("main.rt", "bytes.len().min(HEAD)", "bytes.len()"),
+    ("main.rt", "b'\\n' => inside = false,", "b'\\n' => inside = true,"),
+    ("main.rt", "with_returns(text, bad > 0, hits)", "with_returns(text, false, hits)"),
     ("main.rt", "moved || lines.is_none()", "lines.is_none()"),
     ("main.rt", "name == runewarn::REVIEW || kind == runewarn::CLEAR", "kind == runewarn::CLEAR"),
     ("main.rt", "self.report.file_done(raw)?;\n        self.entries.push((raw.to_vec(), 0, 0, 1", "self.entries.push((raw.to_vec(), 0, 0, 1"),

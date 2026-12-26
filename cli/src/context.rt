@@ -48,6 +48,7 @@ impl Tables {
     pub fn name(&self, code: u32) -> &'static str {
         match self.names.get(&code) {
             Some(name) => *name,
+            None if code == 0x0d => "CARRIAGE RETURN",
             None if runewarn::ignorable(code) => "RESERVED DEFAULT IGNORABLE",
             None => "NONCHARACTER",
         }

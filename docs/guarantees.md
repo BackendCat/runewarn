@@ -12,6 +12,7 @@ files, sets the limits, connects the calls and writes the report.
 | A wrong length, invalid UTF-8 or excess marks give `None`. The answer is unique. | proof | `Verdict`, [unique](../proofs/Coverage.antt) |
 | An empty returned list means valid UTF-8 with no scalar in the chosen set. | proof | [clean](../proofs/Coverage.antt) |
 | An overlong chunk leaves the accumulated bytes unchanged. | proof | [feed](../src/lib.rt) |
+| A carriage return is reported if text follows it and no line feed. | tests | `return` in [cli.py](../tests/cli.py) |
 | A new file name is checked, an old one isn't. | tests | `in_name` in [cli.py](../tests/cli.py), [git.py](../tests/git.py) |
 | The two sets agree with Unicode 18 and the documented additions for every scalar. | tests | [judge.py](../tests/judge.py) expands the data, [oracle](../tests/oracle/src/main.rt) visits every scalar and tests splits and cut prefixes |
 | A context passes exactly when a supplied row fits or a local rule applies to the supplied neighbors. | proof | `classify`, [Decision and Expected](../specs/Context.antt), [Found](../specs/Neighbors.antt) |

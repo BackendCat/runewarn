@@ -98,7 +98,7 @@ fn advice(code: u32) -> &'static str {
         0x180b..=0x180d | 0x180f | 0xfe00..=0xfe0f | 0xe0100..=0xe01ef => "belongs to no listed character before it, can carry hidden data",
         0xe0000..=0xe007f => "can carry hidden text",
         0x115f | 0x1160 | 0x3164 | 0xffa0 | 0x2800 => "looks like a space, but can be a name in code",
-        0x0085 | 0x2028..=0x2029 => "ends a line for some compilers, so code can follow a comment",
+        0x000d | 0x0085 | 0x2028..=0x2029 => "ends a line for some compilers, so code can follow a comment",
         0x00ad | 0x200b..=0x200d | 0x2060 | 0xfeff => "makes two texts differ that look the same",
         0xa0 | 0x1680 | 0x2000..=0x200a | 0x202f | 0x205f | 0x3000 => "is not the space of the space bar",
         _ => "is not shown",
