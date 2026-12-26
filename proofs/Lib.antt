@@ -4,9 +4,12 @@ pub mod Coverage
 
 from Rattle.hidden.specs use marked
 
-from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.core.specs.Lemmas.Auto use with_lists
 
 from Rattle.hidden.crate.needs use marked-returns-goal
+from Rattle.hidden.crate.needs use occurs-returns-goal
+from Rattle.core.specs.Lemmas.Traits.CmpLists use list_eq_itself, same_if_list_eq
+from native.Bool use eqb
 
 from RattleGenerated.Prelude use
     Bool, List, None, Some, [], cond, false, length, refl, true, ◌∷◌, ℕ, ◌++◌, ◌+◌, ◌≡◌, ◌≤◌
@@ -19,7 +22,7 @@ from native.List use lengths
 from std.List use append-nil, append_assoc
 from std.Path use ap, sym, ◌∙◌
 
-pub ruleset default_tactic = (auto, append-nil, append_assoc)
+pub ruleset default_tactic = (with_lists, append-nil, append_assoc)
 
 pub marked-returns {𝓁} : marked-returns-goal {𝓁}
 unfolding marked
@@ -66,3 +69,13 @@ collect-returns known =
     let empty : known.loop-ch.ch-iterator ≡ [] = grind_qf in
     known.loop-ch.invariant.2 (Some known.loop-ch.hits)
         (rw empty (done known.loop-ch.invariant.1))
+
+pub occurs-returns {𝓁} : occurs-returns-goal {𝓁}
+occurs-returns known =
+    (λ yes.
+        let equal = same_if_list_eq eqb known.index.result.now known.args.row.now
+                (grind_qf) (λ x y same. grind_qf) in
+        (grind_qf, grind_qf, grind_qf, grind_qf equal),
+     λ occurs.
+        let self = list_eq_itself eqb known.args.row.now (λ x. grind_qf) in
+        grind_qf self)

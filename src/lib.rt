@@ -101,3 +101,38 @@ fn incomplete() {
     assert!(scan(&[0xed, 0xa0, 0x80], 3, 5, false).is_none());
     assert!(scan(&[], 0, 0, false) == Some(Vec::new()));
 }
+
+pub fn occurs(bytes: &[u8], at: usize, row: &[u8], back: usize) -> bool
+    ensures { (result ≡ true) ↔ specs.Occurs bytes.now at row.now back }
+{
+    if back > at || back >= row.len() {
+        return false;
+    }
+    let start = at - back;
+    if start > bytes.len() || row.len() > bytes.len() - start {
+        return false;
+    }
+    &bytes[start..start + row.len()] == row
+}
+
+pub fn local(c: u32, at: usize, left: u32, right: u32, jl: u8, jr: u8, same_script: bool, conjunct: bool) -> bool
+    ensures { result ≡ specs.local c at left right jl jr same_script conjunct }
+{
+    (c == 0xfeff && at == 0)
+        || (c == 0x180e && 0x1828 <= left && left <= 0x1842 && (right == 0x1820 || right == 0x1821))
+        || (c == 0x200b && 0x1780 <= left && left <= 0x17a2 && 0x1780 <= right && right <= 0x17a2)
+        || (c == 0x200c && same_script && (jl == b'L' || jl == b'D') && (jr == b'R' || jr == b'D'))
+        || ((c == 0x200c || c == 0x200d) && conjunct)
+}
+
+pub fn conjunct(c: u32, base: u8, virama: u8, following: u8, boundary: bool) -> bool
+    ensures { result ≡ specs.conjunct c base virama following boundary }
+{
+    base != 0 && base == virama && (base == following || (c == 0x200d && boundary))
+}
+
+pub fn listed(bytes: &[u8], at: usize, row: &[u8], back: usize, form: u8, shape: u8) -> bool
+    ensures { (result ≡ true) ↔ specs.Listed bytes.now at row.now back form shape }
+{
+    (form == 0 || form == shape) && occurs(bytes, at, row, back)
+}

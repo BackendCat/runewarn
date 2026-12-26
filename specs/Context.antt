@@ -1,0 +1,33 @@
+from RattleGenerated.Prelude use
+    Bool, List, drop, eqb, false, leb, length, ltb, take, true, ℕ, ◌&&◌, ◌+◌, ◌-◌, ◌<◌, ◌||◌, ◌≡◌, ◌≤◌
+
+-- The position within a listed sequence belongs to that row, even when
+-- the same scalar occurs several times in the sequence.
+abbrev pub Occurs : List ℕ → ℕ → List ℕ → ℕ → Type 0
+Occurs bytes at row back =
+    back ≤ at × back < length row × at - back + length row ≤ length bytes
+    × (drop (at - back) (take (at - back + length row) bytes) ≡ row)
+
+abbrev pub khmer : ℕ → Bool
+khmer c = leb 0x1780 c && leb c 0x17a2
+
+-- Joining classes here use the short tags of DerivedJoiningType, as ASCII bytes.
+abbrev pub local : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → Bool → Bool → Bool
+local c at left right joining-left joining-right same-script conjunct =
+    (eqb c 0xfeff && eqb at 0)
+    || (eqb c 0x180e && leb 0x1828 left && leb left 0x1842 && (eqb right 0x1820 || eqb right 0x1821))
+    || (eqb c 0x200b && khmer left && khmer right)
+    || (eqb c 0x200c && same-script && (eqb joining-left 76 || eqb joining-left 68)
+        && (eqb joining-right 82 || eqb joining-right 68))
+    || ((eqb c 0x200c || eqb c 0x200d) && conjunct)
+
+-- 0 denotes no script-specific letter. A joining control after a virama
+-- must have a letter of that script before the virama.
+abbrev pub conjunct : ℕ → ℕ → ℕ → ℕ → Bool → Bool
+conjunct c base virama following boundary =
+    ltb 0 base && eqb base virama
+    && (eqb base following || (eqb c 0x200d && boundary))
+
+abbrev pub Listed : List ℕ → ℕ → List ℕ → ℕ → ℕ → ℕ → Type 0
+Listed bytes at row back form shape =
+    ((eqb form 0 || eqb form shape) ≡ true) × Occurs bytes at row back
