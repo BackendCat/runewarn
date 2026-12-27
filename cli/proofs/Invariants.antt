@@ -4,7 +4,7 @@ mod invariants ⦃this_target : ThisTarget⦄ where
 from Rattle.cli.crate.given use context-line_start-given, context-line_end-given
 from Rattle.cli.specs use NoFeed
 from RattleGenerated.Prelude use length, ◌<◌, ◌≤◌, ◌-◌
-from Rattle.cli.crate.given use input-read-given, walk-given, next_job-given, impl-Review-name-given
+from Rattle.cli.crate.given use input-read-given, walk-given, impl-Review-name-given
 from std.List use map
 from Rattle.cli.crate.given use impl-Review-collect-given, project-given
 from Rattle.runewarn.specs use paths
@@ -29,11 +29,6 @@ context-line_end = record {
     loop-hi-measure = λ now. length now.bytes - now.hi;
 }
 
-abbrev pub next_job {𝓁} : next_job-given {𝓁, _}
-next_job = record {
-    loop-items = λ now. now.names.old ≡ now.args.names.old;
-}
-
 abbrev pub walk {𝓁} : walk-given {𝓁, _}
 walk = record {
     loop-items = λ now. now.names ≡ map (λ job. job.item.path.bytes) now.jobs;
@@ -44,7 +39,6 @@ impl-Review-name = record {
     loop-offset = λ now. now.verdict < 3;
     loop-start = λ now. now.verdict < 3;
 }
-
 
 -- The full job includes line ranges and action. Even repeated paths can
 -- have different work to do. The remaining suffix comes from the iterator.

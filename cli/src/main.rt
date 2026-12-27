@@ -230,28 +230,14 @@ struct Job {
     action: Action,
 }
 
-// Discovery supplies the work list. Keep listing failures before any children
-// that were returned. A successfully expanded directory is not a file.
-fn next_job(items: &mut Vec<Item>, names: &mut Vec<Vec<u8>>) -> Option<Job>
-    ensures { elim result [ Some job ↦ names.new ≡ names.old ++ (job.item.path.bytes ∷ []) | None ↦ names.new ≡ names.old ] }
+// Register the next input before looking it up, including paths that will fail.
+fn next_item(items: &mut Vec<Item>, names: &mut Vec<Vec<u8>>) -> Option<Item>
+    ensures { elim result [ Some item ↦ names.new ≡ names.old ++ (item.path.bytes ∷ []) | None ↦ names.new ≡ names.old ] }
+    ensures queue { elim result [ Some item ↦ items.old ≡ items.new ++ (item ∷ []) | None ↦ items.old ≡ [] ] }
 {
-    while let Some(item) = items.pop() {
-        let action = match fs::symlink_metadata(&item.path) {
-            Ok(meta) if meta.is_dir() && item.named => {
-                if folder(&item.path, items) { continue; }
-                Action::Error(reason("cannot be listed"))
-            }
-            Err(_) => Action::Error(reason("cannot be found or looked at")),
-            Ok(meta) if meta.is_file() => Action::Read,
-            Ok(meta) if meta.is_symlink() && !item.named => Action::Skip(Kind::Link, reason("link, not followed")),
-            Ok(meta) if meta.is_dir() => Action::Skip(Kind::Folder, reason("folder or submodule, not read")),
-            Ok(meta) if meta.is_symlink() => Action::Error(reason("is a link, name the file that it leads to")),
-            Ok(_) => Action::Error(reason("is not a regular file")),
-        };
-        names.push(item.path.as_path().as_os_str().as_bytes().to_vec());
-        return Some(Job { item, action });
-    }
-    None
+    let item = items.pop()?;
+    names.push(item.path.as_path().as_os_str().as_bytes().to_vec());
+    Some(item)
 }
 
 fn folder(dir: &PathBuf, items: &mut Vec<Item>) -> bool {
@@ -283,12 +269,29 @@ struct Plan {
     ghost complete: { names ≡ map (λ job. job.item.path.bytes) jobs },
 }
 
-// Each job arrives already registered. Finish discovery before checking any file.
+// Finish discovery before reading any file. A listing failure precedes any children.
 fn walk(mut items: Vec<Item>) -> Plan {
     let mut jobs = Vec::new();
     let mut names = Vec::new();
     items.reverse();
-    while let Some(job) = next_job(&mut items, &mut names) {
+    while let Some(item) = next_item(&mut items, &mut names) {
+        let action = match fs::symlink_metadata(&item.path) {
+            Ok(meta) if meta.is_dir() && item.named => {
+                if folder(&item.path, &mut items) {
+                    // A successfully expanded directory supplies children instead of a file.
+                    names.pop();
+                    continue;
+                }
+                Action::Error(reason("cannot be listed"))
+            }
+            Err(_) => Action::Error(reason("cannot be found or looked at")),
+            Ok(meta) if meta.is_file() => Action::Read,
+            Ok(meta) if meta.is_symlink() && !item.named => Action::Skip(Kind::Link, reason("link, not followed")),
+            Ok(meta) if meta.is_dir() => Action::Skip(Kind::Folder, reason("folder or submodule, not read")),
+            Ok(meta) if meta.is_symlink() => Action::Error(reason("is a link, name the file that it leads to")),
+            Ok(_) => Action::Error(reason("is not a regular file")),
+        };
+        let job = Job { item, action };
         jobs.push(job);
     }
     Plan { jobs, names }

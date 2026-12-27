@@ -5,6 +5,9 @@ from Rattle.runewarn.specs.Delivery use Entry, paths
 from Rattle.cli.specs use Paired, Summary
 from Rattle.cli.crate.needs use summary-invariant_of-result-goal
 from RattleGenerated.Prelude use List, [], refl, ◌∷◌
+from RattleGenerated.Prelude use Some, ℕ, length, ◌-◌
+from native.List use get_elem?
+from Rattle.cli.crate.needs use next_item-returns-clause-queue-goal, walk-loop-items-preserved-goal
 
 from Rattle.core.specs.Lemmas.Auto use with_lists
 from std.List use append-nil, append_assoc, map-append
@@ -55,3 +58,26 @@ summary-invariant_of-result known =
     let summary : Summary known.deref.result.now known.deref-2.result.now known.args.strict known.in_ok-state.field-0 =
         (rw answer.0 (paired known.deref-2.result.now), answer.2, answer.3) in
     record { accounted = rw (← known.deref.ensures.value, ← known.deref-2.ensures.value) summary; }
+
+-- Popping a nonempty work list takes exactly its last request.
+last_item : {A : Type 0} (xs : List A) (x : A)
+    → get_elem? xs (length xs - 1) ≡ Some x
+    → xs ≡ take (length xs - 1) xs ++ (x ∷ [])
+last_item [] x h = absurd (grind)
+last_item (a ∷ []) x h = grind
+last_item (a ∷ b ∷ bs) x h = grind (last_item (b ∷ bs) x (grind with_lists), with_lists)
+
+pub next_item-returns-clause-queue {𝓁} : next_item-returns-clause-queue-goal {𝓁}
+next_item-returns-clause-queue known =
+    rw known.pop-item.ensures.rest
+        (last_item known.args.items.old known.in_ok-item.field-0 (sym known.pop-item.ensures.last ∙ known.in_ok-item.is))
+
+-- A directory expanded by the system leaves its earlier siblings intact.
+unregister : (xs : List (List ℕ)) (x : List ℕ)
+    → take (length (xs ++ (x ∷ [])) - 1) (xs ++ (x ∷ [])) ≡ xs
+unregister [] x = refl
+unregister (a ∷ xs) x = grind (unregister xs x, with_lists)
+
+pub walk-loop-items-preserved {𝓁} : walk-loop-items-preserved-goal {𝓁}
+walk-loop-items-preserved known =
+    grind_qf (unregister known.loop-items.names known.in-Some.field-0.path.bytes)
