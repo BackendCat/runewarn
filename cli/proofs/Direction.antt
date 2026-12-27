@@ -1,0 +1,55 @@
+from Rattle.cli.specs use Flag
+from Rattle.runewarn.specs.Neighbors use Pass, property, skip
+from Rattle.runewarn.specs use Directed
+from Rattle.core.specs.Text.Utf8 use IsFirst
+from Rattle.core.specs.Lemmas.Text.Utf8 use encode_length, first_once
+from RattleGenerated.Prelude use
+    Bool, List, [], drop, false, take, true, ℕ, ◌∷◌, ◌≡◌, ◌-◌
+from native.List use lengths
+from std.Logic use inl, inr, ◌⊎◌
+
+-- A search cannot both stop and skip the next scalar.
+abbrev Halt : List ℕ → List ℕ → ℕ → List ℕ → Type 0
+Halt table at c rest =
+    ((at ≡ []) × (c ≡ 0) × (rest ≡ []))
+    ⊎ (IsFirst at c rest × (skip 2 (property table c) ≡ false))
+
+stopped : (table at : List ℕ) (c d : ℕ) (rest other : List ℕ)
+    → Halt table at c rest → Halt table at d other → c ≡ d
+stopped _ _ _ _ _ _ (inl x) (inl y) = grind
+stopped _ _ _ d _ _ (inl x) (inr y) = absurd (grind (lengths, encode_length d))
+stopped _ _ c _ _ _ (inr x) (inl y) = absurd (grind (lengths, encode_length c))
+stopped _ _ c d rest other (inr x) (inr y) = (first_once c d rest other x.0 y.0).0
+
+cannot_skip : (table at : List ℕ) (c d : ℕ) (rest other : List ℕ)
+    → Halt table at c rest → IsFirst at d other → skip 2 (property table d) ≡ true → ⊥
+cannot_skip _ _ _ d _ _ (inl x) first _ = grind (lengths, encode_length d)
+cannot_skip _ _ c d rest other (inr x) y pass = grind (first_once c d rest other x.0 y)
+
+-- Follow two searches in lockstep until at least one ends.
+same_first : (table bytes : List ℕ) (c d : ℕ) (rest other a b xs ys : List ℕ)
+    → Pass false 2 table xs bytes a → Halt table a c rest
+    → Pass false 2 table ys bytes b → Halt table b d other → c ≡ d
+same_first t s c d r u a b [] [] pa x pb y =
+    stopped t s c d r u (rw pa x) (rw pb y)
+same_first t s c d r u a b [] (e ∷ es) pa x pb y =
+    absurd (cannot_skip t s c e r pb.0 (rw pa x) pb.1 pb.2)
+same_first t s c d r u a b (e ∷ es) [] pa x pb y =
+    absurd (cannot_skip t s d e u pa.0 (rw pb y) pa.1 pa.2)
+same_first t s c d r u a b (e ∷ es) (f ∷ fs) pa x pb y =
+    let eq = first_once e f pa.0 pb.0 pa.1 pb.1 in
+    same_first t pa.0 c d r u a b es fs pa.3 x (rw eq.1 pb.3) y
+
+directed_once : (bytes table : List ℕ) (x y : Bool)
+    → Directed bytes table x → Directed bytes table y → x ≡ y
+directed_once bytes table x y (c, r, (xs, a, pa, u), fx) (d, s, (ys, b, pb, v), fy) =
+    grind (same_first table bytes c d r s a b xs ys pa u pb v)
+
+-- A second line containing the same position cannot start or end
+-- elsewhere. Its extra interval would contain the other's LF.
+pub unique : (bytes table : List ℕ) (at : ℕ) (x y : Bool)
+    → Flag bytes table at x → Flag bytes table at y → x ≡ y
+unique bytes table at x y (lo, hi, l, h, line) (a, b, p, q, other) =
+    let left : lo ≡ a = grind (line.0, other.0, line.2 (a - 1), other.2 (lo - 1)) in
+    let right : hi ≡ b = grind (line.1, other.1, line.2 b, other.2 hi) in
+    directed_once (drop lo (take hi bytes)) table x y line.3 (rw (left, right) other.3)
