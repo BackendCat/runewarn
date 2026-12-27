@@ -7,6 +7,8 @@ import shutil
 import subprocess
 import sys
 
+import yaml
+
 exe = Path(sys.argv[1]).resolve()
 root = Path(sys.argv[2]).resolve()
 root.mkdir()
@@ -15,9 +17,10 @@ example, install = re.findall(r"```sh\n(.*?)```", text, re.S)
 answer, = re.findall(r"```text\n(.*?)```", text, re.S)
 version = subprocess.check_output([exe, "--version"], text=True).strip().split()[1]
 name = f"runewarn-{version}-linux-x86_64"
-assert f"uses: BackendCat/runewarn@v{version}" in text
-assert f"rev: v{version}" in text
-assert "on: pull_request\n" in text and "actions/checkout" not in text
+workflow, hook = [yaml.load(block, Loader=yaml.BaseLoader) for block in re.findall(r"```yaml\n(.*?)```", text, re.S)]
+assert workflow["on"] == "pull_request"
+assert workflow["jobs"]["review"]["steps"] == [{"uses": f"BackendCat/runewarn@v{version}"}]
+assert hook["repos"][0]["rev"] == f"v{version}"
 
 env = dict(HOME=str(root), PATH=f"{root}:{os.environ['PATH']}")
 # The pin is committed after the first build. The tag job checks it separately.
@@ -45,7 +48,7 @@ shown, = re.findall(r"```js\n(.*?)```", text, re.S)
 for file in ("login.js", "fa.txt"):
     assert (root / file).read_bytes() == Path("examples", file).read_bytes()
 source = (root / "login.js").read_text(encoding="utf-8")
-assert source == shown.replace("only: ", "only:\u2028")
+assert source.count("\u2028") == 1 and source.replace("\u2028", " ") == shown
 # What the page says about JavaScript.
 if shutil.which("node"):
     seen = subprocess.check_output(["node", "-e", "const user = 42; function allow(name) { console.log(name) }\n" + source], text=True, timeout=15)
