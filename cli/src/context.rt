@@ -1,3 +1,4 @@
+ghost { from Rattle.runewarn.specs.Context use Row as Rule };
 use crate::unicode::NAMES;
 use std::collections::HashMap;
 
@@ -95,6 +96,9 @@ impl Context<'_> {
         ensures same { self.new.text.now ≡ self.old.text.now × self.new.tables.now ≡ self.old.tables.now }
         ensures flag {
             specs.Flag self.old.text.now (drop 0x110000 self.old.tables.now.properties) at self.new.rtl
+        }
+        ensures verdict {
+            (rows : List Rule) × specs.Judged self.old.text.now self.old.tables.now.properties rows code at end result
         }
     {
         let before = &self.text[..at];

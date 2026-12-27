@@ -2,6 +2,8 @@ from RattleGenerated.Prelude use ThisTarget
 mod proofs ⦃this_target : ThisTarget⦄ where
 
 pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+from Rattle.cli.crate.needs use context-impl-Context-judge-returns-clause-verdict-goal
+from Rattle.runewarn.specs.Context use Decision
 from Rattle.cli.crate.needs use input-read-new-reader-requires-clause-agree-goal,
     input-read-new-reader-requires-clause-allowed-goal, input-read-into_inner-requires-goal
 
@@ -13,3 +15,13 @@ input-read-into_inner-requires _ _ = (λ it. it, λ it. it)
 
 pub input-read-new-reader-requires-clause-allowed {𝓁} : input-read-new-reader-requires-clause-allowed-goal {𝓁}
 input-read-new-reader-requires-clause-allowed _ _ _ _ _ _ _ _ _ _ = tt
+
+-- Use the very flag proved by locate in the decision supplied by classify,
+-- even for a mark whose verdict does not depend on direction.
+pub context-impl-Context-judge-returns-clause-verdict {𝓁} : context-impl-Context-judge-returns-clause-verdict-goal {𝓁}
+context-impl-Context-judge-returns-clause-verdict known =
+    let rtl = known.borrow-locate.new.rtl in
+    let decided : Decision known.as_bytes.result.now known.args.rows.now known.args.code
+            known.args.before.now known.checked_subslice.result.now known.checked_subslice-joins.result.now
+            rtl known.classify.result = known.classify.ensures.value in
+    (rtl, known.locate.ensures.flag, grind_qf decided)
