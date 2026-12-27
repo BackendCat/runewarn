@@ -260,7 +260,9 @@ impl Report {
         let mut line = format!("{}: {}", status, plural(entries.len(), "file", "files"));
         let review = self.count(Kind::Review);
         if review > 0 {
-            line.push_str(&format!(", {} to look at in {}", plural(review, "invisible character", "invisible characters"), plural(flagged, "file", "files")));
+            line.push_str(&format!(", {} to look at", plural(review, "invisible character", "invisible characters")));
+            // A name can need review even if a later error takes the file out of the review total.
+            if errors == 0 { line.push_str(&format!(" in {}", plural(flagged, "file", "files"))); }
         } else if state == 1 {
             line.push_str(", --strict requires at least one file, no skips and no marks");
         } else if errors == 0 {

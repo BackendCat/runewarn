@@ -169,6 +169,7 @@ assert kinds(2, "incomplete", "a\u200bb.many") == ["review", "error"]
 # What was found before the error stays with its own file.
 out = call(2, "a\u200bb.many", "plain").stdout.splitlines()
 assert len(out) == 3 and out[0].startswith(b"a%E2%80%8Bb.many: in its name: ") and out[1].startswith(b"a%E2%80%8Bb.many: has more"), out
+assert out[2] == b"incomplete: 2 files, 1 invisible character to look at, 1 could not be read", out
 
 # A literal percent sequence must differ from an escaped name in text.
 put("a%E2%80%8Bb.js", "\u202e")
