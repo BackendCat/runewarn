@@ -16,7 +16,9 @@ esac
 commit='^[0-9a-f]{40}([0-9a-f]{24})?$'
 [[ $base =~ $commit && $head =~ $commit ]] || fail 'the event names no commits'
 
-work=$(mktemp -d "${RUNNER_TEMP:-/tmp}/runewarn.XXXXXXXXXX")
+parent=${RUNNER_TEMP:-/tmp}
+[[ $parent == /* ]] || parent=$PWD/$parent
+work=$(mktemp -d "$parent/runewarn.XXXXXXXXXX") || fail 'cannot create a temporary directory'
 trap 'rm -rf -- "$work"' EXIT
 here=$(dirname "$(readlink -f "$0")")
 program=$("$here/get.sh" "$work/program") || fail 'the program could not be fetched, see above'

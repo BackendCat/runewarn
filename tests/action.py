@@ -66,8 +66,10 @@ class Server(http.server.BaseHTTPRequestHandler):
 server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Server)
 threading.Thread(target=server.serve_forever, daemon=True).start()
 address = f"http://127.0.0.1:{server.server_port}"
-(root / "temp").mkdir()
-env = dict(PATH=os.environ["PATH"], HOME=str(root), GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL="/dev/null", RUNEWARN_RELEASES=address + "/releases")
+runner = root / "temp/runner"
+runner.mkdir(parents=True)
+env = dict(PATH=os.environ["PATH"], HOME=str(root), TMPDIR=str(root / "temp"),
+           GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL="/dev/null", RUNEWARN_RELEASES=address + "/releases")
 
 
 def run(status, *args, **more):
@@ -121,8 +123,8 @@ def action(status, event="pull_request_target", a=None, b=None, **more):
     (root / "event.json").write_text(json.dumps(body))
     out = run(status, step["shell"], "-e", "-o", "pipefail", "-c", step["run"], GITHUB_ACTION_PATH=str(here), GITHUB_EVENT_NAME=event,
               GITHUB_EVENT_PATH=str(root / "event.json"), GITHUB_REPOSITORY="owner/project", GITHUB_SERVER_URL=f"file://{root}/hub",
-              GITHUB_API_URL=address + "/api", RUNNER_TEMP=str(root / "temp"), RUNEWARN_TOKEN="made-up", **more)
-    assert not list((root / "temp").iterdir())
+              GITHUB_API_URL=address + "/api", RUNNER_TEMP=os.path.relpath(runner), RUNEWARN_TOKEN="made-up", **more)
+    assert not list(runner.iterdir())
     assert "made-up" not in out and base64.b64encode(b"x-access-token:made-up").decode() not in out
     assert not ran.exists()
     return out

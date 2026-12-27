@@ -43,10 +43,12 @@ def commit():
 M = "\u202e"
 repository("one")
 assert "0 files" in run(0, script)
+assert "temporary" in run(2, script, TMPDIR="../missing")
 Path("old").write_text(f"a{M}\nb\nc\n")
 Path("gone").write_text(M)
 git("add", "-A")
 assert "2 invisible characters to look at in 2 files" in run(1, script)
+assert "2 invisible characters to look at in 2 files" in run(1, script, TMPDIR="../tmp")
 git("config", "runewarn.exclude", "")
 assert "2 invisible characters to look at in 2 files" in run(1, script)
 git("config", "--unset", "runewarn.exclude")

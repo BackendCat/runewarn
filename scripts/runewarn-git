@@ -52,9 +52,11 @@ while IFS= read -r -d '' pattern; do
     [[ -z $pattern ]] || patterns+=(":(top,exclude)$pattern")
 done < <(git config -z --get-all runewarn.exclude || true)
 
-tmp=$(mktemp -d "${TMPDIR:-/tmp}/runewarn.XXXXXXXXXX")
+parent=${TMPDIR:-/tmp}
+[[ $parent == /* ]] || parent=$PWD/$parent
+tmp=$(mktemp -d "$parent/runewarn.XXXXXXXXXX") || fail 'cannot create a temporary directory'
 trap 'rm -rf -- "$tmp"' EXIT
-mkdir "$tmp/files"
+mkdir "$tmp/files" || fail 'cannot prepare the temporary directory'
 
 # A file that only got another name adds no lines. Any other new name counts as a new file.
 compare=(git diff --raw --no-relative --no-abbrev -M100% --no-ext-diff --no-textconv --ignore-submodules=none --diff-filter=d -z "${range[@]}" --)
@@ -96,8 +98,9 @@ while IFS= read -r -d '' meta; do
     fi
     printf '%s\0%s\0' "$path" "$lines" >&3
 done <"$tmp/changes" 3>"$tmp/list"
-cd "$tmp/files"
+cd "$tmp/files" || fail 'cannot enter the temporary directory'
+exec <"$tmp/list" || fail 'cannot open the file list'
 status=0
-"$scanner" --lines0 "${flags[@]}" <"$tmp/list" || status=$?
+"$scanner" --lines0 "${flags[@]}" || status=$?
 (( status <= 1 )) || exit 2
 exit "$status"
