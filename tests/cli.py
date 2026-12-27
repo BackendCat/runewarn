@@ -170,6 +170,11 @@ assert kinds(2, "incomplete", "a\u200bb.many") == ["review", "error"]
 out = call(2, "a\u200bb.many", "plain").stdout.splitlines()
 assert len(out) == 3 and out[0].startswith(b"a%E2%80%8Bb.many: in its name: ") and out[1].startswith(b"a%E2%80%8Bb.many: has more"), out
 
+# A literal percent sequence must differ from an escaped name in text.
+put("a%E2%80%8Bb.js", "\u202e")
+out = call(1, "a%E2%80%8Bb.js", "a\u200bb.js").stdout.splitlines()
+assert out[0].startswith(b"a%25E2%2580%258Bb.js:1:1: ") and out[2].startswith(b"a%E2%80%8Bb.js:1:1: "), out
+
 # Names, in each form of the report.
 raw = bytes(b for b in range(1, 256) if b != 47)
 for name in [b"--help", b'%"\\\x01\t\n\r\x1b\xff?#:,', b"::error file=X::", b"abc\xe2\x80\xae", b" #[]@", raw]:

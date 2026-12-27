@@ -72,7 +72,7 @@ fn escaped(raw: &[u8]) -> String {
 // As a person knows the name, unless it could disturb a terminal or hide something itself.
 fn shown(raw: &[u8]) -> String {
     match std::str::from_utf8(raw) {
-        Ok(text) if text.chars().all(|c| !c.is_control() && !runewarn::marked(true, c as u32)) => text.to_string(),
+        Ok(text) if text.chars().all(|c| !c.is_control() && !runewarn::marked(true, c as u32)) => text.replace('%', "%25"),
         _ => escaped(raw),
     }
 }
