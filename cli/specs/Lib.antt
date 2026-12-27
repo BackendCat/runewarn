@@ -1,3 +1,4 @@
+from Rattle.runewarn.specs.Context use Row, Decision
 from Rattle.runewarn.specs use Directed
 from RattleGenerated.Prelude use Bool, List, Some, drop, length, take, ℕ, ◌-◌, ◌<◌, ◌≤◌, ◌≡◌, ◌≢◌
 from native.List use get_elem?
@@ -22,3 +23,10 @@ Line bytes bidi lo hi rtl =
 abbrev pub Flag : List ℕ → List ℕ → ℕ → Bool → Type 0
 Flag bytes bidi at rtl =
     (lo : ℕ) × (hi : ℕ) × lo ≤ at × at ≤ hi × Line bytes bidi lo hi rtl
+
+-- Both the flag and the verdict refer to this input and these offsets.
+-- The two property tables are stored back to back, one entry per code point.
+abbrev pub Judged : List ℕ → List ℕ → List Row → ℕ → ℕ → ℕ → Bool → Type 0
+Judged bytes properties rows code at end result =
+    (rtl : Bool) × Flag bytes (drop 0x110000 properties) at rtl
+    × Decision bytes rows code (take at bytes) (drop end bytes) (take 0x110000 properties) rtl result

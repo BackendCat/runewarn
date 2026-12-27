@@ -1,4 +1,3 @@
-ghost { from Rattle.runewarn.specs use Decision };
 use crate::unicode::NAMES;
 use std::collections::HashMap;
 
@@ -104,20 +103,20 @@ impl Context<'_> {
             Some(group) => group.as_slice(),
             None => &[],
         };
-        self.locate(at);
         self.judge(rows, code, at, end, before)
     }
 
-    fn judge(&self, rows: &[Row], code: u32, at: usize, end: usize, before: &str) -> bool
-        requires flag {
-            specs.Flag self.now.text.now (drop 0x110000 self.now.tables.now.properties) at self.now.rtl
+    fn judge(&mut self, rows: &[Row], code: u32, at: usize, end: usize, before: &str) -> bool
+        requires { at ≤ length self.old.text.now × before.now ≡ take at self.old.text.now }
+        ensures same { self.new.text.now ≡ self.old.text.now × self.new.tables.now ≡ self.old.tables.now }
+        ensures flag {
+            specs.Flag self.old.text.now (drop 0x110000 self.old.tables.now.properties) at self.new.rtl
         }
-        requires prefix { before.now ≡ take at self.now.text.now }
-        ensures {
-            Decision self.now.text.now rows.now code (take at self.now.text.now) (drop end self.now.text.now)
-                (take 0x110000 self.now.tables.now.properties) self.now.rtl result
+        ensures verdict {
+            specs.Judged self.old.text.now self.old.tables.now.properties rows.now code at end result
         }
     {
+        self.locate(at);
         let joins = &self.tables.properties[..0x110000];
         runewarn::classify(self.text.as_bytes(), rows, code, before, &self.text[end..], joins, self.rtl)
     }
