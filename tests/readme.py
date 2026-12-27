@@ -19,6 +19,7 @@ version = subprocess.check_output([exe, "--version"], text=True).strip().split()
 name = f"runewarn-{version}-linux-x86_64"
 workflow, hook = [yaml.load(block, Loader=yaml.BaseLoader) for block in re.findall(r"```yaml\n(.*?)```", text, re.S)]
 assert workflow["on"] == "pull_request"
+assert "actions/checkout" not in text
 assert workflow["jobs"]["review"]["steps"] == [{"uses": f"BackendCat/runewarn@v{version}"}]
 assert hook["repos"][0]["rev"] == f"v{version}"
 
