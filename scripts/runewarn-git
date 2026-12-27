@@ -66,8 +66,9 @@ compare=(git diff --raw --no-relative --no-abbrev -M100% --no-ext-diff --no-text
 "${compare[@]}" "${patterns[@]}" >"$tmp/changes" || fail 'git cannot compare these'
 if (( ${#patterns[@]} )); then
     "${compare[@]}" >"$tmp/every" || fail 'git cannot compare these'
-    left_out=$(( $(tr -cd '\0' <"$tmp/every" | wc -c) - $(tr -cd '\0' <"$tmp/changes" | wc -c) ))
-    (( left_out == 0 )) || echo "Some changed files are left out by a pattern." || exit 2
+    total=$(tr -cd '\0' <"$tmp/every" | wc -c) || fail 'cannot count the changes'
+    selected=$(tr -cd '\0' <"$tmp/changes" | wc -c) || fail 'cannot count the selected changes'
+    (( total == selected )) || echo "Some changed files are left out by a pattern." || exit 2
 fi
 
 while IFS= read -r -d '' meta; do

@@ -72,13 +72,16 @@ assert "1 from before" in run(0, script, GIT_DIFF_OPTS="--unified=3")
 for tool, body in [
     ("git", '[ "$1" != config ] || exit 3\nPATH=$ORIGINAL_PATH exec git "$@"'),
     ("awk", "exit 1"),
+    ("wc", "exit 1"),
+    ("tr", "exit 1"),
 ]:
     folder = root / ("failed-" + tool)
     folder.mkdir()
     fake = folder / tool
     fake.write_text("#!/bin/sh\n" + body + "\n")
     fake.chmod(0o755)
-    run(2, script, PATH=f"{folder}:{env['PATH']}", ORIGINAL_PATH=env["PATH"])
+    selection = ["--", "old"] if tool in ("wc", "tr") else []
+    run(2, script, *selection, PATH=f"{folder}:{env['PATH']}", ORIGINAL_PATH=env["PATH"])
 Path("old").write_text(f"a{M} changed\nb\nc\n")
 git("add", "-A")
 assert "old:1:2: " in run(1, script)
