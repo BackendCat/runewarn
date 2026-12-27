@@ -101,6 +101,7 @@ SCRIPTS = [
     ("runewarn-git", "(( status <= 1 )) || exit 2", ""),
     ("get.sh", 'right "$new/archive" || fail', 'true || fail'),
     ("get.sh", 'if ! right "$folder/$archive"; then', "if false; then"),
+    ("action.sh", ".merge_group | .base_sha, .head_sha", ".pull_request | .base.sha, .head.sha"),
     ("action.sh", '--github "$fork" "$head"', '--github "$base" "$head"'),
     ("action.sh", "if [[ -s $work/wanted ]]; then", "if true; then"),
     ("action.sh", '"${patterns[@]}" || status=$?', '"${patterns[@]}" || true'),

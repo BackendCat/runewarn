@@ -12,7 +12,9 @@ case $GITHUB_EVENT_NAME in
     merge_group) ends='.merge_group | .base_sha, .head_sha' ;;
     *) fail "this works for pull_request_target, pull_request and merge_group, not for $GITHUB_EVENT_NAME" ;;
 esac
-{ read -r base && read -r head; } < <(jq -r "$ends" "$GITHUB_EVENT_PATH") || fail 'the event names no commits'
+# Finish parsing one complete event before using either commit.
+pair=$(jq -ers "select(length == 1) | .[0] | [($ends)] | @tsv" "$GITHUB_EVENT_PATH") || fail 'the event names no commits'
+IFS=$'\t' read -r base head <<<"$pair"
 commit='^[0-9a-f]{40}([0-9a-f]{24})?$'
 [[ $base =~ $commit && $head =~ $commit ]] || fail 'the event names no commits'
 

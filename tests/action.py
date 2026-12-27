@@ -117,10 +117,12 @@ Path("git").symlink_to("runewarn")
 head = commit()
 
 
-def action(status, event="pull_request_target", a=None, b=None, **more):
-    end = {"base": {"sha": a or base}, "head": {"sha": b or head}}
-    body = {"pull_request": end, "merge_group": {"base_sha": a or base, "head_sha": b or head}}
-    (root / "event.json").write_text(json.dumps(body))
+def action(status, event="pull_request_target", a=None, b=None, suffix="", **more):
+    if event == "merge_group":
+        body = {"merge_group": {"base_sha": a or base, "head_sha": b or head}}
+    else:
+        body = {"pull_request": {"base": {"sha": a or base}, "head": {"sha": b or head}}}
+    (root / "event.json").write_text(json.dumps(body) + suffix)
     out = run(status, step["shell"], "-e", "-o", "pipefail", "-c", step["run"], GITHUB_ACTION_PATH=str(here), GITHUB_EVENT_NAME=event,
               GITHUB_EVENT_PATH=str(root / "event.json"), GITHUB_REPOSITORY="owner/project", GITHUB_SERVER_URL=f"file://{root}/hub",
               GITHUB_API_URL=address + "/api", RUNNER_TEMP=os.path.relpath(runner), RUNEWARN_TOKEN="made-up", **more)
@@ -135,6 +137,9 @@ sums = here / "scripts/release.sha256"
 sums.write_text("0" * 64 + "  not-released-yet\n")
 assert "belongs to no release" in action(2)
 sums.write_text(good)
+for suffix in ("{", "{}"):
+    assert "the event names no commits" in action(2, suffix=suffix)
+assert not seen
 served["archive"] = archive[:-1] + b"x"
 out = action(2)
 assert "is not the one" in out and "invisible" not in out
