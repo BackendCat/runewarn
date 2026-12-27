@@ -15,15 +15,19 @@ files, sets the limits, connects the calls and writes the report.
 | Only file contents flag CR before more text on a line. | tests | `return` in [cli.py](../tests/cli.py) |
 | Changes check new names. Whole files check all names. | tests | `in_name` in [cli.py](../tests/cli.py), [git.py](../tests/git.py) |
 | The two sets agree with Unicode 18 and the documented additions for every scalar. | tests | [judge.py](../tests/judge.py) expands the data, [oracle](../tests/oracle/src/main.rt) visits every scalar and tests splits and cut prefixes |
-| Classification uses supplied neighbors, rows and direction. The CLI passes the separately proved line flag. | proof | `classify`, [Decision and Expected](../specs/Context.antt), [Found](../specs/Neighbors.antt) |
-| The CLI supplies the intended rows, text and line in emoji, joining, direction and variation cases. | tests | `sequences`, `local` and `invalid-context` in [judge.py](../tests/judge.py), `order` in [cli.py](../tests/cli.py) |
+| Classification follows the supplied text, rows, joining table and direction. | proof | `classify`, [Decision and Expected](../specs/Context.antt), [Found](../specs/Neighbors.antt) |
+| For a position in one UTF-8 stretch the CLI passes the classifier the unique direction of the whole line between line feeds, using the supplied table. It also passes the prefix and suffix at the supplied offsets. | proof | [Flag and Judged](../cli/specs/Lib.antt), [unique](../cli/proofs/Direction.antt), [Context](../cli/src/context.rt) |
+| The CLI supplies the intended rows, text and offsets in emoji, joining, direction and variation cases. | tests | `sequences`, `local` and `invalid-context` in [judge.py](../tests/judge.py), `order` in [cli.py](../tests/cli.py) |
 
 `Verdict` forces acceptance on good input. `None` gives no reason.
 The set in the proof is a list of ranges. Its agreement with Unicode is
-checked separately. `Decision` does not tie the mark and surrounding
-slices to one occurrence in the bytes. It assumes no particular provenance
-for the rows or property tables. A proof of that connection would need a
-relation between the scan, the table lookup and the slices at each span.
+checked separately. The CLI uses the same review mode for scanning whole
+files and valid stretches, including names (see [Review::scan](../cli/src/main.rt)).
+A bad byte separates stretches even within one file line. The direction
+test uses both sides of the mark within its stretch. The proofs start
+with the supplied bytes, offsets, code point and tables. Selecting the
+right scan hit, loading the tables, looking up rows and parsing the
+options are checked by tests.
 
 ## Finish a check
 
@@ -31,7 +35,7 @@ relation between the scan, the table lookup and the slices at each span.
 |---|---|---|
 | A successful library read received exactly the declared byte count and then obtained zero from one further read. | proof | `through_eof`, [ReadThrough](../specs/Delivery.antt) |
 | A summary exists exactly when the two supplied name lists match in order, including repeats. Each entry counts once. Internal state 0 needs a nonempty list of clear entries with matching lengths and zero final reads. | proof | `checked_status`, [Finished, bucket and policy](../specs/Delivery.antt) |
-| A failed report write takes precedence over review and gives exit 2. | proof, and tests for passing the write result to the library | `exit_code`, [cli.py](../tests/cli.py) with `/dev/full` |
+| A failed report write takes precedence over review and gives exit 2. | proof from the supplied write result, with tests for the write and delivery of its result | [reported](../cli/src/main.rt), `exit_code`, [cli.py](../tests/cli.py) with `/dev/full` |
 | Escaped path bytes fit inside a JSON string. | proof | `escape`, [json_text](../proofs/Lib.antt) |
 | A normal file passes. A missing file or FIFO fails. The report survives unusual file names. | tests | `plain`, `missing`, `pipe` and `raw` in [cli.py](../tests/cli.py), [SARIF validation](../tests/sarif.py) |
 

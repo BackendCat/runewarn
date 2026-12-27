@@ -77,6 +77,9 @@ put("mixed", b"# \xe9\nab\xe2\x80\xaec\xff\xef\xbb\xbf\xff\xe2\x80")
 report = doc(1, "review", "mixed")
 assert [(e["kind"], e.get("line"), e.get("column"), e.get("byte")) for e in report["events"]] == [
     ("encoding", None, None, None), ("review", 2, 3, 6), ("review", 2, 6, 11)], report
+# A direction mark cannot borrow a letter across a broken byte, even on the same raw line.
+put("broken-line", b"\xd7\x90\xffA\xe2\x80\x8e\n")
+assert kinds(1, "review", "broken-line") == ["encoding", "review"]
 for data in (b"\xc3", b"\xc0\x80", b"x\xed\xa0\x80", b"\xf4\x90\x80\x80"):
     put("bad", data)
     assert kinds(0, "skipped", "bad") == ["encoding"]
@@ -117,6 +120,8 @@ assert b"--strict requires" in call(1, "--strict", "emoji").stdout
 put("space", "\u00a0")
 assert kinds(0, "clean", "space") == []
 assert doc(1, "review", "--wide", "space")["set"] == "wide"
+put("wide-part", b"\xff\xc2\xa0")
+assert kinds(1, "review", "--wide", "wide-part") == ["encoding", "review"]
 put("sample", "a\r\n\U0001f335\u0301\u3164\u2800")
 a, b = doc(1, "review", "--wide", "sample")["events"]
 assert [a[k] for k in ("line", "column", "byte", "end", "code")] == [2, 3, 9, 12, "U+3164"]
@@ -218,7 +223,7 @@ for n in (5, 6, 7):
     assert len(out) == 6 + (n > 5) and (n == 5 or out[5].startswith(b"long: and %d more line" % (n - 5))), out
 assert call(0, "binary", "plain").stdout == b"skipped: 2 files, no invisible character to look at (1 binary file not read)\n"
 with open("/dev/full", "wb") as sink:
-    for args in (["plain"], ["--json", "plain"], ["--help"], ["--version"]):
+    for args in (["plain"], ["nul"], ["--json", "plain"], ["--help"], ["--version"]):
         assert subprocess.run([exe, *args], stdout=sink, stderr=subprocess.PIPE, timeout=5).returncode == 2
 
 marks = [0xe0100, 0x202e, 0x2066, 0xe0061, 0x3164, 0x200b, 0x200c, 0x200d, 0xfeff]
@@ -238,6 +243,8 @@ assert len(doc(1, "review", "several")["events"]) == 5
 # A small file can't take minutes or fill the disk.
 order, letter = "\u200e", "\u05d0"
 for name, text, expected in [
+    ("left-only", "A" + order + "\n", 0),
+    ("empty-between", letter + order + "\n\n" + order + "\n", 1),
     ("side-by-side", order * 200000, 0),
     ("before-a-letter", order * 100000 + letter, 100000),
     ("behind-a-letter", letter + order * 100000, 100000),

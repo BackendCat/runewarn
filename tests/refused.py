@@ -61,6 +61,7 @@ CONTEXT = [
     ("at < self.line_start || at >= self.line_end", "self.line_end == 0"),
     ("self.text[start..stop]", "self.text[at..stop]"),
     ("joins, self.rtl)", "joins, true)"),
+    ("self.judge(rows,", "!self.judge(rows,"),
     ("rows, code, before, &self.text[end..]", 'rows, code, "", &self.text[end..]'),
     ("&self.text[end..]", "&self.text[at..]"),
 ]
@@ -94,6 +95,9 @@ PROGRAM = [
     ("main.rt", "self.report.file_done(raw)?;\n        self.entries.push((raw.to_vec(), 0, 0, 1", "self.entries.push((raw.to_vec(), 0, 0, 1"),
     ("context.rt", "if at < self.line_start || at >= self.line_end {", "if true {"),
     ("main.rt", "runewarn::escape(raw).len() <= PATHS", "0 <= PATHS"),
+    ("main.rt", "review.visit(&item, info)?;", "if !items.is_empty() { review.visit(&item, info)?; }"),
+    ("main.rt", "review.strict) else", "false) else"),
+    ("main.rt", "wide: opts.wide,", "wide: false,"),
 ]
 SCRIPTS = [
     ("runewarn-git", 'flags+=("$1")', 'flags=("$1")', "github-options"),
@@ -125,11 +129,15 @@ SCRIPTS = [
 root = Path(__file__).resolve().parents[1]
 
 
-def plant(folder, file, old, new):
+def copy_source(folder):
     shutil.copytree(root, folder, symlinks=True, ignore=shutil.ignore_patterns(".git", ".scratch", "bazel-*", "MODULE.bazel.lock", "__pycache__", ".cache"))
     if (root / ".cache/upstream").exists():
         (folder / ".cache").mkdir()
         (folder / ".cache/upstream").symlink_to((root / ".cache/upstream").resolve())
+
+
+def plant(folder, file, old, new):
+    copy_source(folder)
     path = folder / file
     text = path.read_text()
     assert text.count(old) == 1, (file, old, text.count(old))
@@ -162,6 +170,12 @@ def main():
     folder.mkdir(exist_ok=True)
     missed = 0
     if what in ("proofs", "cli-proofs"):
+        with TemporaryDirectory(dir=folder) as work:
+            copy = Path(work) / "copy"
+            copy_source(copy)
+            p = subprocess.run(sys.argv[3:], cwd=copy, capture_output=True, text=True)
+            if p.returncode:
+                sys.exit(f"Unmodified build failed\n{p.stdout}{p.stderr}")
         faults = [("src/lib.rt", old, new) for old, new in LIBRARY] if what == "proofs" else CLI_PROOFS
         for file, old, new in faults:
             with TemporaryDirectory(dir=folder) as work:
@@ -170,8 +184,11 @@ def main():
                 p = subprocess.run(sys.argv[3:], cwd=copy, capture_output=True, text=True)
             text = p.stdout + p.stderr
             # A fault that doesn't compile shows nothing about the proofs.
-            proof_errors = ("has goals that its tactic", "found no proof", "finds no proof", "the two types differ")
+            proof_errors = ("has goals that its tactic", "found no proof", "finds no proof",
+                            "the two types differ", "the two types first differ")
             refused = p.returncode != 0 and "Checking the " in text and any(msg in text for msg in proof_errors)
+            if what == "cli-proofs":
+                refused = refused and "Checking the theorem" in text and "//cli:cli failed" in text
             missed += not refused
             first = next((l for l in text.splitlines() if l.startswith("error")), "no error").strip()
             print("refused" if refused else "NOT REFUSED", "|", new, "|", first, flush=True)

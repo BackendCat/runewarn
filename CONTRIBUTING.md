@@ -71,8 +71,9 @@ installation. No GitHub credentials are needed.
 
 Run the unmodified tests first. Use a fresh scratch folder. The proof
 checks below start Bazel in separate copies. Batch mode avoids leaving
-a server per copy. For a CLI fault outside the proofs, repeat the last three commands with
-`n` from 1 through the number printed by the program count command.
+a server per copy. For CLI faults outside the proofs, repeat the last
+three commands with `n` from 1 through the number printed by the program
+count command.
 
 ```sh
 work=$(mktemp -d)
