@@ -1,6 +1,8 @@
 """Compare every raw span to ripgrep with PCRE2. Pass the program and UTF-8 files."""
 
+from heapq import merge
 import json
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -20,14 +22,22 @@ def spans(data):
                 yield tuple(match["absolute_offset"] + part[k] for k in ("start", "end"))
 
 
+def returns(data):
+    # Count a whole run when more text follows before LF, even in a damaged copy.
+    for run in re.finditer(rb"\r+", data):
+        if run.end() < len(data) and data[run.end()] != 10:
+            for start in range(run.start(), run.end()):
+                yield start, start + 1
+
+
 def compare(path, data, broken):
     path.write_bytes(data)
     proc = subprocess.run([exe, "--all", "--json", path.name], cwd=path.parent, stdout=subprocess.PIPE, timeout=30)
-    assert proc.returncode in (0, 1), proc.returncode
+    assert proc.returncode in ((1,) if broken else (0, 1)), proc.returncode
     events = json.loads(proc.stdout)["events"]
     assert [e["kind"] for e in events if "byte" not in e] == (["encoding"] if broken else [])
     actual = [(e["byte"], e["end"]) for e in events if "byte" in e]
-    want = list(spans(data))
+    want = list(merge(spans(data), returns(data)))
     assert actual == want, (actual[:10], want[:10])
     return len(actual)
 
