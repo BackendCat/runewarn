@@ -287,8 +287,10 @@ fn walk(mut items: Vec<Item>) -> Plan {
             }
             Err(_) => Err(reason("cannot be found or looked at")),
             Ok(meta) if meta.is_file() => Ok(None),
-            Ok(meta) if meta.is_symlink() && !item.named => Ok(Some(Skip { kind: Kind::Link, why: reason("link, not followed") })),
-            Ok(meta) if meta.is_dir() => Ok(Some(Skip { kind: Kind::Folder, why: reason("folder or submodule, not read") })),
+            Ok(meta) if meta.is_symlink() && !item.named =>
+                Ok(Some(Skip { kind: Kind::Link, why: reason("link, not followed") })),
+            Ok(meta) if meta.is_dir() =>
+                Ok(Some(Skip { kind: Kind::Folder, why: reason("folder or submodule, not read") })),
             Ok(meta) if meta.is_symlink() => Err(reason("is a link, name the file that it leads to")),
             Ok(_) => Err(reason("is not a regular file")),
         };
@@ -380,11 +382,12 @@ impl Review {
         ensures { (row : _) → result ≡ Ok row → row.job.now ≡ job.now }
     {
         let item = &job.item;
-        let raw = item.path.as_path().as_os_str().as_bytes();
         let input = match input::read(&item.path) {
             Ok(input) => input,
             Err(message) => return self.error(job, message),
         };
+        // Use the path supplied to the reader. Row ties it back to the scheduled job.
+        let raw = input.path.as_path().as_os_str().as_bytes();
         let bytes = input.bytes.as_slice();
         let name = if item.fresh { self.name(raw)? } else { runewarn::CLEAR };
         let mut note = None;

@@ -16,14 +16,18 @@ fn stamp(file: &File) -> Result<Stamp, Reason> {
     Ok((info.len(), info.mtime(), info.mtime_nsec(), info.ctime(), info.ctime_nsec()))
 }
 
-pub struct Input {
+pub struct Input<'a> {
+    pub path: &'a PathBuf,
     pub bytes: Vec<u8>,
     pub declared: usize,
     pub last: usize,
 }
 
-pub fn read(path: &PathBuf) -> Result<Input, Reason>
-    ensures { (input : _) → result ≡ Ok input → length input.bytes ≡ input.declared × input.last ≡ 0 }
+pub fn read<'a>(path: &'a PathBuf) -> Result<Input<'a>, Reason>
+    ensures {
+        (input : _) → result ≡ Ok input →
+            input.path ≡ path × length input.bytes ≡ input.declared × input.last ≡ 0
+    }
 {
     let file = OpenOptions::new().read(true).custom_flags(NOFOLLOW | NONBLOCK)
         .open(path).map_err(|_| reason("cannot open regular file"))?;
@@ -34,5 +38,5 @@ pub fn read(path: &PathBuf) -> Result<Input, Reason>
     let mut reader = Reader::new(file);
     let (bytes, last) = runewarn::through_eof(&mut reader, declared).ok_or(reason("read failed or size changed"))?;
     if stamp(&reader.into_inner())? != start { return Err(reason("changed during read")); }
-    Ok(Input { bytes, declared, last })
+    Ok(Input { path, bytes, declared, last })
 }

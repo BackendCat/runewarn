@@ -79,6 +79,8 @@ CLI_PROOFS = [("cli/src/context.rt", old, new) for old, new in CONTEXT] + [
     ("cli/src/main.rt", "let item = items.pop()?;", "if items.len() == 1 { return None; } let item = items.pop()?;"),
     ("cli/src/main.rt", "self.skip(job, skip.kind, skip.why)", 'self.skip(job, skip.kind, reason("other"))'),
     ("cli/src/main.rt", "summary(&plan, rows, opts.strict)", "summary(&plan, Vec::new(), opts.strict)"),
+    ("cli/src/main.rt", "let input = match input::read(&item.path)",
+     'let other = PathBuf::from(OsString::from_vec(b"plain".to_vec())); let input = match input::read(&other)'),
 ]
 PROGRAM = [
     ("output.rt", "last.extra.push((p.code, name));", "last.extra.clear();"),
