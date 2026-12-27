@@ -2,6 +2,7 @@
 # get.sh FOLDER: puts the program of exactly this version into FOLDER and prints its path.
 # release.sha256 beside this script names the archive and its SHA-256. An archive with another one is not opened.
 set -euo pipefail
+unset CDPATH
 
 fail() { echo "runewarn: $1" >&2; exit 2; }
 
@@ -16,8 +17,8 @@ address=${RUNEWARN_RELEASES:-https://github.com/BackendCat/runewarn/releases/dow
 
 right() { [[ -f $1 && $(sha256sum <"$1") == "$hash  -" ]]; }
 
-mkdir -p "$folder"
-folder=$(cd "$folder" && pwd)
+mkdir -p -- "$folder"
+folder=$(cd -- "$folder" && pwd)
 # A cached executable can be older than the archive after a restore.
 # Each caller extracts its own verified copy and installs it in one rename.
 new=$(mktemp -d "$folder/new.XXXXXXXX")

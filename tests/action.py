@@ -233,6 +233,11 @@ get = lambda status: run(status, str(here / "scripts/get.sh"), str(store)).strip
 assert get(0) == f"{store}/runewarn" and get(0) == f"{store}/runewarn" and len(seen) == count + 1
 (store / f"{name}.tar.gz").write_bytes(b"cut")
 assert get(0) and len(seen) == count + 2
+# A relative download directory belongs to the caller, even with CDPATH.
+(root / "other/local").mkdir(parents=True)
+location = run(0, str(here / "scripts/get.sh"), "local", CDPATH=str(root / "other"))
+assert location.strip() == str(project / "local/runewarn"), location
+shutil.rmtree(project / "local")
 together = [subprocess.Popen([here / "scripts/get.sh", root / "together"], env=env, stdout=subprocess.PIPE) for _ in range(8)]
 assert all(p.wait(60) == 0 and p.stdout.read().decode().strip() == f"{root}/together/runewarn" for p in together)
 assert sorted(p.name for p in (root / "together").iterdir()) == ["runewarn", f"{name}.tar.gz"]
