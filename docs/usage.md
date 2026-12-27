@@ -146,7 +146,7 @@ exception. To remove all such exceptions use
 path patterns from the trusted workflow, one per line under `with:`.
 
 ```yaml
-- uses: BackendCat/runewarn@v0.2.1
+- uses: BackendCat/runewarn@v0.2.2
   with:
     exclude: |
       tests/unicode/
@@ -163,7 +163,7 @@ on added lines and in whole-file scans. On unchanged lines they count as old.
 Leave these files out, and keep the check for the code:
 
 ```yaml
-- uses: BackendCat/runewarn@v0.2.1
+- uses: BackendCat/runewarn@v0.2.2
   with:
     exclude: |
       locales/ar/

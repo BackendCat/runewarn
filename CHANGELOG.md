@@ -1,5 +1,9 @@
 # Changes
 
+## 0.2.2 - Unreleased
+
+The install instructions keep setup in the unpacked folder even when the shell has a search path for directories.
+
 ## 0.2.1 - 2026-12-26
 
 - With `diff.relative` enabled, running `runewarn-git` from a subfolder

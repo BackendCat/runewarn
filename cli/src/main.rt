@@ -14,7 +14,7 @@ use std::io::{self, Read, Write};
 use std::path::PathBuf;
 use std::process::exit;
 
-const VERSION: &str = "0.2.1";
+const VERSION: &str = "0.2.2";
 const LIMIT: usize = 262144;
 /// JSON and SARIF give the path with each mark. A small file with a long path would fill the disk.
 const PATHS: usize = 128 << 20;

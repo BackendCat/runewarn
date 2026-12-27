@@ -6,11 +6,11 @@ A release may have only the proved archive.
 
 | System | File |
 | --- | --- |
-| x86-64-v3 Linux (proved) | `runewarn-0.2.1-linux-x86_64.tar.gz` |
-| Apple silicon | `runewarn-0.2.1-macos-arm64-unproved.tar.gz` |
-| Intel Mac | `runewarn-0.2.1-macos-x86_64-unproved.tar.gz` |
-| Linux ARM64 | `runewarn-0.2.1-linux-arm64-unproved.tar.gz` |
-| Older x86-64 Linux | `runewarn-0.2.1-linux-x86_64-old-unproved.tar.gz` |
+| x86-64-v3 Linux (proved) | `runewarn-0.2.2-linux-x86_64.tar.gz` |
+| Apple silicon | `runewarn-0.2.2-macos-arm64-unproved.tar.gz` |
+| Intel Mac | `runewarn-0.2.2-macos-x86_64-unproved.tar.gz` |
+| Linux ARM64 | `runewarn-0.2.2-linux-arm64-unproved.tar.gz` |
+| Older x86-64 Linux | `runewarn-0.2.2-linux-x86_64-old-unproved.tar.gz` |
 
 ## Download and check
 
@@ -23,14 +23,14 @@ or `x86_64` on Intel or under Rosetta. On Linux set `platform` to
 
 ```sh
 platform=macos-$(uname -m)
-name=runewarn-0.2.1-$platform-unproved
+name=runewarn-0.2.2-$platform-unproved
 file=$name.tar.gz
-url=https://github.com/BackendCat/runewarn/releases/download/v0.2.1
+url=https://github.com/BackendCat/runewarn/releases/download/v0.2.2
 curl -fLO "$url/$file" &&
   curl -fLO "$url/$file.sha256" &&
   shasum -a 256 -c "$file.sha256" &&
   gh attestation verify "$file" --repo BackendCat/runewarn \
-    --source-ref refs/tags/v0.2.1 \
+    --source-ref refs/tags/v0.2.2 \
     --signer-workflow BackendCat/runewarn/.github/workflows/unproved.yml &&
   tar -xzf "$file" &&
   cd "./$name" &&

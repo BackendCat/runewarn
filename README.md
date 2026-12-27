@@ -45,7 +45,7 @@ The proved build, hook and Action need x86-64-v3 Linux.
 [Mac, ARM Linux and older PCs](docs/portable.md) have optional `-unproved` downloads.
 Unproved means this build lacks Rattle's compiler proof.
 Sign in to GitHub CLI. Set `file` as in [Download and check](docs/portable.md#download-and-check) and run
-`gh attestation verify "$file" --repo BackendCat/runewarn --source-ref refs/tags/v0.2.1 --signer-workflow BackendCat/runewarn/.github/workflows/unproved.yml`.
+`gh attestation verify "$file" --repo BackendCat/runewarn --source-ref refs/tags/v0.2.2 --signer-workflow BackendCat/runewarn/.github/workflows/unproved.yml`.
 
 ### Proved build
 
@@ -54,9 +54,9 @@ In Bash. The checksum comes from the tag, not from the release.
 ```sh
 (
   set -e
-  name=runewarn-0.2.1-linux-x86_64
-  curl -fsSLO "https://github.com/BackendCat/runewarn/releases/download/v0.2.1/$name.tar.gz"
-  curl -fsSL https://raw.githubusercontent.com/BackendCat/runewarn/v0.2.1/scripts/release.sha256 -o release.sha256
+  name=runewarn-0.2.2-linux-x86_64
+  curl -fsSLO "https://github.com/BackendCat/runewarn/releases/download/v0.2.2/$name.tar.gz"
+  curl -fsSL https://raw.githubusercontent.com/BackendCat/runewarn/v0.2.2/scripts/release.sha256 -o release.sha256
   sha256sum -c release.sha256
   tar xzf "$name.tar.gz"
   mkdir -p "$HOME/.local/bin"
@@ -96,7 +96,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: BackendCat/runewarn@v0.2.1
+      - uses: BackendCat/runewarn@v0.2.2
 ```
 
 A pull request can also change this workflow, and then its own version runs. So look at changes under `.github`.
@@ -112,7 +112,7 @@ For [pre-commit](https://pre-commit.com/), in `.pre-commit-config.yaml`:
 ```yaml
 repos:
   - repo: https://github.com/BackendCat/runewarn
-    rev: v0.2.1
+    rev: v0.2.2
     hooks:
       - id: runewarn
 ```
