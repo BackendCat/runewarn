@@ -1,6 +1,6 @@
 # Changes
 
-## 0.2.2 - Unreleased
+## 0.2.2 - 2026-12-27
 
 The install instructions keep setup in the unpacked folder even when the shell has a search path for directories.
 
