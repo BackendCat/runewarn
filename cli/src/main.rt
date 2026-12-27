@@ -1,7 +1,7 @@
 #![dialect(Rust)]
 #![targets("x86_64-linux")]
 
-ghost { from Rattle.runewarn.specs use Verdict };
+ghost { from Rattle.runewarn.specs use Verdict, paths };
 
 mod context;
 mod input;
@@ -404,4 +404,12 @@ impl Review {
         }
         Ok(found)
     }
+}
+
+// The caller must already have accounted for the whole input.
+fn summary(expected: &[Vec<u8>], entries: &[runewarn::Entry], strict: bool) -> u8
+    requires { expected.now ≡ paths entries.now }
+    ensures { specs.Summary expected.now entries.now strict result }
+{
+    runewarn::checked_status(expected, entries, strict).unwrap()
 }

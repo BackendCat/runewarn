@@ -2,6 +2,8 @@ from Rattle.runewarn.specs.Context use Row, Decision
 from Rattle.runewarn.specs use Directed
 from RattleGenerated.Prelude use Bool, List, Some, drop, length, take, ℕ, ◌-◌, ◌<◌, ◌≤◌, ◌≡◌, ◌≢◌
 from native.List use get_elem?
+from Rattle.runewarn.specs.Delivery use Entry, Finished, paths, policy, tally
+from RattleGenerated.Prelude use [], ◌∷◌, ◌+◌
 
 -- Byte offsets in one UTF-8 input. Only LF separates lines.
 abbrev pub NoFeed : List ℕ → ℕ → ℕ → Type 0
@@ -30,3 +32,17 @@ abbrev pub Judged : List ℕ → List ℕ → List Row → ℕ → ℕ → ℕ �
 Judged bytes properties rows code at end result =
     (rtl : Bool) × Flag bytes (drop 0x110000 properties) at rtl
     × Decision bytes rows code (take at bytes) (drop end bytes) (take 0x110000 properties) rtl result
+
+-- Match occurrences, not sets of paths. Both lists must end together.
+abbrev pub Paired : List (List ℕ) → List Entry → Type 0
+Paired [] [] = Unit {0}
+Paired [] (_ ∷ _) = ⊥
+Paired (_ ∷ _) [] = ⊥
+Paired (name ∷ names) (entry ∷ entries) = name ≡ entry.0 × Paired names entries
+
+abbrev pub Summary : List (List ℕ) → List Entry → Bool → ℕ → Type 0
+Summary expected entries strict state =
+    Paired expected entries
+    × (state ≡ policy (length expected) (tally 0 entries) (tally 2 entries)
+        (tally 3 entries) (tally 4 entries) strict)
+    × (state ≡ 0 → 0 < length expected × Finished entries)

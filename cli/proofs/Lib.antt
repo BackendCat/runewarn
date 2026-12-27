@@ -1,6 +1,10 @@
 from RattleGenerated.Prelude use ThisTarget
 mod proofs ⦃this_target : ThisTarget⦄ where
 pub mod Direction
+from Rattle.runewarn.specs.Delivery use Entry, paths
+from Rattle.cli.specs use Paired
+from RattleGenerated.Prelude use List, [], refl, ◌∷◌
+from Rattle.cli.crate.needs use summary-returns-goal
 
 pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
 from Rattle.cli.crate.needs use context-impl-Context-judge-returns-clause-verdict-goal
@@ -32,3 +36,12 @@ context-impl-Context-judge-returns-clause-verdict known =
         grind_qf only (known.locate.ensures.same.1, known.deref.ensures.value, known.checked_subslice-joins.ensures.picks) in
     (known.borrow-locate.new.rtl, known.locate.ensures.flag,
         rw (before, after, joins, bytes) known.classify.ensures.value)
+
+pub paired : (es : List Entry) → Paired (paths es) es
+paired [] = tt
+paired (e ∷ es) = (refl, paired es)
+
+pub summary-returns {𝓁} : summary-returns-goal {𝓁}
+summary-returns known =
+    let answer = known.checked_status.ensures.summary known.unwrap.result grind_qf in
+    (rw known.requires (paired known.args.entries.now), answer.2, answer.3)
