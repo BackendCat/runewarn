@@ -121,6 +121,12 @@ assert "%3A%0A%3A%3Aerror" in out and "link:1:3: " in out and "tests/bidi:1:1: "
 out = run(1, script, "--github")
 assert sum(l.startswith("::") for l in out.split("\n")) == 3, out
 assert "tests/bidi" not in run(1, script, "--", ":!tests")
+# The notice can fail before the scanner starts.
+with open("/dev/full", "wb") as full:
+    for selection in (["--", "tests"], []):
+        attempt = subprocess.run([script, *selection], env=env, stdout=full, stderr=subprocess.PIPE, timeout=60)
+        assert attempt.returncode == 2, (selection, attempt.returncode, attempt.stderr)
+
 git("config", "--add", "runewarn.exclude", "tests/")
 git("config", "--add", "runewarn.exclude", "sub")
 out = run(1, script)

@@ -67,7 +67,7 @@ compare=(git diff --raw --no-relative --no-abbrev -M100% --no-ext-diff --no-text
 if (( ${#patterns[@]} )); then
     "${compare[@]}" >"$tmp/every" || fail 'git cannot compare these'
     left_out=$(( $(tr -cd '\0' <"$tmp/every" | wc -c) - $(tr -cd '\0' <"$tmp/changes" | wc -c) ))
-    (( left_out == 0 )) || echo "Some changed files are left out by a pattern."
+    (( left_out == 0 )) || echo "Some changed files are left out by a pattern." || exit 2
 fi
 
 while IFS= read -r -d '' meta; do
@@ -78,7 +78,7 @@ while IFS= read -r -d '' meta; do
     case "/$path/" in *//*|*/../*|*/./*|*/.git/*) fail 'a path that Git forbids' ;; esac
     case $mode in
         100644|100755|120000) ;; # Git keeps the target of a link as its text.
-        160000) printf 'submodule not read: %q\n' "$path"; continue ;;
+        160000) printf 'submodule not read: %q\n' "$path" || exit 2; continue ;;
         *) fail 'a change is not resolved yet' ;;
     esac
     [[ $path != */* ]] || mkdir -p -- "$tmp/files/${path%/*}" || fail 'a path that this system cannot hold'
@@ -88,7 +88,7 @@ while IFS= read -r -d '' meta; do
             git cat-file blob "$old" | {
                 if ! early_nul; then
                     printf -v quoted '%q' "$path"
-                    printf '::notice::Git may now show %s as binary. Check the diff and the scan log.\n' "${quoted//%/%25}"
+                    printf '::notice::Git may now show %s as binary. Check the diff and the scan log.\n' "${quoted//%/%25}" || exit 2
                 fi
                 cat >/dev/null  # finish reading even after the first NUL
             } || fail 'git cannot read the previous version'
@@ -99,7 +99,7 @@ while IFS= read -r -d '' meta; do
         lines=$(awk '/^@@ /{ split(substr($3, 2), at, ","); n = (at[2] == "") ? 1 : at[2];
             if (n > 0) { printf "%s%d-%d", sep, at[1], at[1] + n - 1; sep = "," } }' "$tmp/diff") || fail 'cannot list added lines'
     fi
-    printf '%s\0%s\0' "$path" "$lines" >&3
+    printf '%s\0%s\0' "$path" "$lines" >&3 || exit 2
 done <"$tmp/changes" 3>"$tmp/list"
 cd "$tmp/files" || fail 'cannot enter the temporary directory'
 exec <"$tmp/list" || fail 'cannot open the file list'
