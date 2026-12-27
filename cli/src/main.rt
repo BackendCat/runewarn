@@ -1,6 +1,8 @@
 #![dialect(Rust)]
 #![targets("x86_64-linux")]
 
+ghost { from Rattle.runewarn.specs use Verdict };
+
 mod context;
 mod input;
 mod output;
@@ -268,6 +270,13 @@ impl Review {
         Ok(())
     }
 
+    // Whole files, names and valid stretches use the same choice of marks.
+    fn scan(&self, bytes: &[u8], declared: usize, room: usize) -> Option<Vec<(usize, usize, u32)>>
+        ensures { Verdict self.now.wide room declared bytes.now result }
+    {
+        runewarn::scan(bytes, declared, room, self.wide)
+    }
+
     fn file(&mut self, item: &Item) -> io::Result<()> {
         let raw = item.path.as_os_str().as_bytes();
         let input = match input::read(&item.path) {
@@ -281,7 +290,7 @@ impl Review {
                 self.report.event(raw, Kind::Binary, Kind::Binary.meaning(), None)?;
                 runewarn::SKIPPED
             }
-            Ok(text) => match runewarn::scan(bytes, input.declared, LIMIT, self.wide) {
+            Ok(text) => match self.scan(bytes, input.declared, LIMIT) {
                 None => return self.error(raw, "has more than 262144 invisible characters"),
                 Some(hits) => {
                     let hits = with_returns(text, false, hits);
@@ -336,7 +345,7 @@ impl Review {
                 Err(e) => (e.valid_up_to(), e.error_len().unwrap_or(rest.len() - e.valid_up_to())),
             };
             let part = &rest[..size];
-            let mut hits = runewarn::scan(part, size, room, self.wide)?;
+            let mut hits = self.scan(part, size, room)?;
             room -= hits.len();
             let text = std::str::from_utf8(part).ok()?;
             if returns { hits = with_returns(text, bad > 0, hits); }

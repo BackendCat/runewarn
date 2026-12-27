@@ -65,6 +65,7 @@ CONTEXT = [
     ("&self.text[end..]", "&self.text[at..]"),
 ]
 CLI_PROOFS = [("cli/src/context.rt", old, new) for old, new in CONTEXT] + [
+    ("cli/src/main.rt", "room, self.wide)", "room, false)"),
     ("cli/src/main.rt", "exit_code(state, write.is_ok())", "exit_code(state, true)"),
 ]
 PROGRAM = [
