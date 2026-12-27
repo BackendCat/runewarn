@@ -15,7 +15,6 @@ impl Kind {
             Kind::Encoding => "encoding", Kind::Link => "link", Kind::Folder => "folder", Kind::Error => "error",
         }
     }
-
 }
 
 pub struct Place {
@@ -233,7 +232,9 @@ impl Report {
             uri, region, event)
     }
 
-    pub fn finish(&mut self, entries: &[runewarn::Entry], wide: bool, state: u8) -> io::Result<()> {
+    pub fn finish(&mut self, checked: &crate::Checked<'_>, wide: bool) -> io::Result<()> {
+        let entries = checked.entries.as_slice();
+        let state = checked.state;
         let (clear, accepted, flagged, skipped, errors) = runewarn::totals(entries);
         let status = match state { 0 => "clean", 1 => "review", 2 => "incomplete", 3 => "skipped", _ => "accepted" };
         if matches!(self.format, Format::Json | Format::Sarif) {

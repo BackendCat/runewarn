@@ -2,9 +2,9 @@ from RattleGenerated.Prelude use ThisTarget
 mod proofs ⦃this_target : ThisTarget⦄ where
 pub mod Direction
 from Rattle.runewarn.specs.Delivery use Entry, paths
-from Rattle.cli.specs use Paired
+from Rattle.cli.specs use Paired, Summary
+from Rattle.cli.crate.needs use summary-invariant_of-result-goal
 from RattleGenerated.Prelude use List, [], refl, ◌∷◌
-from Rattle.cli.crate.needs use summary-returns-goal
 
 from Rattle.core.specs.Lemmas.Auto use with_lists
 from std.List use append-nil, append_assoc, map-append
@@ -49,7 +49,9 @@ pub paired : (es : List Entry) → Paired (paths es) es
 paired [] = tt
 paired (e ∷ es) = (refl, paired es)
 
-pub summary-returns {𝓁} : summary-returns-goal {𝓁}
-summary-returns known =
-    let answer = known.checked_status.ensures.summary known.unwrap.result grind_qf in
-    (rw known.requires (paired known.args.entries.now), answer.2, answer.3)
+pub summary-invariant_of-result {𝓁} : summary-invariant_of-result-goal {𝓁}
+summary-invariant_of-result known =
+    let answer = known.checked_status-state.ensures.summary known.in_ok-state.field-0 known.in_ok-state.is in
+    let summary : Summary known.deref.result.now known.deref-2.result.now known.args.strict known.in_ok-state.field-0 =
+        (rw answer.0 (paired known.deref-2.result.now), answer.2, answer.3) in
+    record { accounted = rw (← known.deref.ensures.value, ← known.deref-2.ensures.value) summary; }

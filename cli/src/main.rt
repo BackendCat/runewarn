@@ -175,7 +175,6 @@ fn with_returns(text: &str, text_follows: bool, mut hits: Vec<(usize, usize, u32
 }
 
 struct Review {
-    strict: bool,
     wide: bool,
     tables: Tables,
     report: Report,
@@ -194,16 +193,18 @@ fn main() {
 
 fn run(opts: Options) -> io::Result<u8> {
     let mut review = Review {
-        strict: opts.strict, wide: opts.wide, tables: Tables::load(),
+        wide: opts.wide, tables: Tables::load(),
         report: Report::open(opts.format, opts.all || opts.strict, VERSION)?,
     };
     let jobs = walk(opts.items);
     let plan = register(&jobs);
     let rows = review.collect(&plan)?;
-    let entries = project(rows);
-    let state = summary(&plan.names, &entries, review.strict);
-    let written = review.report.finish(&entries, review.wide, state);
-    Ok(reported(state, written))
+    let Some(checked) = summary(plan, rows, opts.strict) else {
+        let _ = writeln!(io::stderr(), "runewarn: the results do not match the list of files");
+        return Ok(2);
+    };
+    let written = review.report.finish(&checked, review.wide);
+    Ok(reported(checked.state, written))
 }
 
 #[derive(Clone, Copy)]
@@ -501,10 +502,24 @@ impl Review {
     }
 }
 
-// The caller must already have accounted for the whole input.
-fn summary(expected: &[Vec<u8>], entries: &[runewarn::Entry], strict: bool) -> u8
-    requires { expected.now ≡ paths entries.now }
-    ensures { specs.Summary expected.now entries.now strict result }
+// A report cannot take a bare status or a different list of entries.
+struct Checked<'a> {
+    plan: Plan<'a>,
+    entries: Vec<runewarn::Entry>,
+    strict: bool,
+    state: u8,
+    ghost accounted: { specs.Summary plan.names entries strict state },
+}
+
+fn summary<'a>(plan: Plan<'a>, rows: Vec<Row<'a>>, strict: bool) -> Option<Checked<'a>>
+    requires { map (λ row. row.job.now) rows ≡ plan.jobs.now }
+    ensures complete { result ≢ None }
+    ensures {
+        (done : _) → result ≡ Some done →
+            done.plan ≡ plan × done.entries ≡ map (λ row. row.entry) rows × done.strict ≡ strict
+    }
 {
-    runewarn::checked_status(expected, entries, strict).unwrap()
+    let entries = project(rows);
+    let state = runewarn::checked_status(&plan.names, &entries, strict)?;
+    Some(Checked { plan, entries, strict, state })
 }
