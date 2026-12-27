@@ -55,7 +55,7 @@ LIBRARY = [
     ("b == b'_'", "b == b'_' || b == 34"),
     ("out.push(hex(b / 16))", "out.push(hex(b))"),
 ]
-CLI_PROOFS = [
+CONTEXT = [
     ("return lo;", "return lo - 1;"),
     ("return hi;", "return hi + 1;"),
     ("at < self.line_start || at >= self.line_end", "self.line_end == 0"),
@@ -63,6 +63,9 @@ CLI_PROOFS = [
     ("joins, self.rtl)", "joins, true)"),
     ("rows, code, before, &self.text[end..]", 'rows, code, "", &self.text[end..]'),
     ("&self.text[end..]", "&self.text[at..]"),
+]
+CLI_PROOFS = [("cli/src/context.rt", old, new) for old, new in CONTEXT] + [
+    ("cli/src/main.rt", "exit_code(state, write.is_ok())", "exit_code(state, true)"),
 ]
 PROGRAM = [
     ("output.rt", "last.extra.push((p.code, name));", "last.extra.clear();"),
@@ -76,7 +79,7 @@ PROGRAM = [
     ("main.rt", "room -= hits.len();", ""),
     ("main.rt", 'Kind::Encoding.meaning(), None)?;\n                if self', 'Kind::Encoding.meaning(), None)?;\n                if false && self'),
     ("main.rt", 'if names.last().is_some_and(|b| *b != 0) { return Err("the list on stdin is cut off: no NUL byte at its end"); }', ""),
-    ("main.rt", "review.report.finish(&review.entries, review.wide, state).is_ok()", "{ let _ = review.report.finish(&review.entries, review.wide, state); true }"),
+    ("main.rt", "review.report.finish(&review.entries, review.wide, state)", "{ let _ = review.report.finish(&review.entries, review.wide, state); Ok(()) }"),
     ("main.rt", "} else if b & 0xc0 != 0x80 {", "} else {"),
     ("output.rt", "'\\n' => out.push_str(\"%0A\"),", ""),
     ("output.rt", "!c.is_control() && !runewarn::marked(true, c as u32)", "!c.is_control()"),
@@ -158,8 +161,8 @@ def main():
     folder.mkdir(exist_ok=True)
     missed = 0
     if what in ("proofs", "cli-proofs"):
-        file, faults = ("src/lib.rt", LIBRARY) if what == "proofs" else ("cli/src/context.rt", CLI_PROOFS)
-        for old, new in faults:
+        faults = [("src/lib.rt", old, new) for old, new in LIBRARY] if what == "proofs" else CLI_PROOFS
+        for file, old, new in faults:
             with TemporaryDirectory(dir=folder) as work:
                 copy = Path(work) / "copy"
                 plant(copy, file, old, new)

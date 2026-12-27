@@ -58,10 +58,18 @@ struct Options {
     items: Vec<Item>,
 }
 
+fn reported(state: u8, write: io::Result<()>) -> u8
+    ensures {
+        result ≡ elim write [ Ok _ ↦ cond (eqb state 1) 1 (cond (eqb state 2) 2 0) | Err _ ↦ 2 ]
+    }
+{
+    runewarn::exit_code(state, write.is_ok())
+}
+
 fn say(text: &str) {
     let mut out = io::stdout();
-    let written = out.write_all(text.as_bytes()).is_ok() && out.flush().is_ok();
-    exit(runewarn::exit_code(0, written) as i32);
+    let written = out.write_all(text.as_bytes()).and_then(|_| out.flush());
+    exit(reported(0, written) as i32);
 }
 
 fn number(text: &str) -> Option<usize> {
@@ -203,8 +211,8 @@ fn run(opts: Options) -> io::Result<u8> {
         let _ = writeln!(io::stderr(), "runewarn: the results do not match the list of files");
         return Ok(2);
     };
-    let written = review.report.finish(&review.entries, review.wide, state).is_ok();
-    Ok(runewarn::exit_code(state, written))
+    let written = review.report.finish(&review.entries, review.wide, state);
+    Ok(reported(state, written))
 }
 
 impl Review {
