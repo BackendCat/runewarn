@@ -179,7 +179,6 @@ struct Review {
     wide: bool,
     tables: Tables,
     report: Report,
-    entries: Vec<runewarn::Entry>,
 }
 
 fn main() {
@@ -197,19 +196,13 @@ fn run(opts: Options) -> io::Result<u8> {
     let mut review = Review {
         strict: opts.strict, wide: opts.wide, tables: Tables::load(),
         report: Report::open(opts.format, opts.all || opts.strict, VERSION)?,
-        entries: Vec::new(),
     };
     let jobs = walk(opts.items);
-    let expected = register(&jobs);
-    for job in &jobs {
-        let row = review.visit(job)?;
-        review.entries.push(row.entry);
-    }
-    let Some(state) = runewarn::checked_status(&expected, &review.entries, review.strict) else {
-        let _ = writeln!(io::stderr(), "runewarn: the results do not match the list of files");
-        return Ok(2);
-    };
-    let written = review.report.finish(&review.entries, review.wide, state);
+    let plan = register(&jobs);
+    let rows = review.collect(&plan)?;
+    let entries = project(rows);
+    let state = summary(&plan.names, &entries, review.strict);
+    let written = review.report.finish(&entries, review.wide, state);
     Ok(reported(state, written))
 }
 
@@ -283,14 +276,20 @@ fn folder(dir: &PathBuf, items: &mut Vec<Item>) -> bool {
     whole
 }
 
-fn register(jobs: &[Job]) -> Vec<Vec<u8>>
-    ensures { result ≡ map (λ job. job.item.path.bytes) jobs.now }
+struct Plan<'a> {
+    jobs: &'a [Job],
+    names: Vec<Vec<u8>>,
+    ghost complete: { names ≡ map (λ job. job.item.path.bytes) jobs.now },
+}
+
+fn register(jobs: &[Job]) -> Plan<'_>
+    ensures { result.jobs.now ≡ jobs.now }
 {
     let mut names = Vec::new();
     for job in jobs {
         names.push(job.item.path.as_path().as_os_str().as_bytes().to_vec());
     }
-    names
+    Plan { jobs, names }
 }
 
 struct Row<'a> {
@@ -303,7 +302,30 @@ struct Row<'a> {
     },
 }
 
+// Strip the extra reporting information only after accounting for the jobs.
+fn project(rows: Vec<Row<'_>>) -> Vec<runewarn::Entry>
+    ensures { result ≡ map (λ row. row.entry) rows }
+    ensures names { paths result ≡ map (λ job. job.item.path.bytes) (map (λ row. row.job.now) rows) }
+{
+    let mut entries = Vec::new();
+    for row in rows {
+        entries.push(row.entry);
+    }
+    entries
+}
+
 impl Review {
+    fn collect<'a>(&mut self, plan: &Plan<'a>) -> io::Result<Vec<Row<'a>>>
+        ensures { (rows : _) → result ≡ Ok rows → map (λ row. row.job.now) rows ≡ plan.now.jobs.now }
+    {
+        let mut rows = Vec::new();
+        for job in plan.jobs {
+            let row = self.visit(job)?;
+            rows.push(row);
+        }
+        Ok(rows)
+    }
+
     fn visit<'a>(&mut self, job: &'a Job) -> io::Result<Row<'a>>
         ensures { (row : _) → result ≡ Ok row → row.job.now ≡ job.now }
     {

@@ -6,6 +6,8 @@ from Rattle.cli.specs use NoFeed
 from RattleGenerated.Prelude use length, ◌<◌, ◌≤◌, ◌-◌
 from Rattle.cli.crate.given use input-read-given, register-given, impl-Review-name-given
 from std.List use map
+from Rattle.cli.crate.given use impl-Review-collect-given, project-given
+from Rattle.runewarn.specs use paths
 from RattleGenerated.Prelude use ◌++◌, ◌≡◌
 
 -- No restriction on other sessions. through_eof specifies this reader's own calls.
@@ -38,4 +40,21 @@ abbrev pub impl-Review-name {𝓁} : impl-Review-name-given {𝓁, _}
 impl-Review-name = record {
     loop-offset = λ now. now.verdict < 3;
     loop-start = λ now. now.verdict < 3;
+}
+
+
+-- The full job includes line ranges and action. Even repeated paths can
+-- have different work to do. The remaining suffix comes from the iterator.
+abbrev pub impl-Review-collect {𝓁} : impl-Review-collect-given {𝓁, _}
+impl-Review-collect = record {
+    loop-job = λ now.
+        map (λ row. row.job.now) now.rows ++ now.job-iterator ≡ now.plan.now.jobs.now;
+}
+
+abbrev pub project {𝓁} : project-given {𝓁, _}
+project = record {
+    loop-row = λ now.
+        (now.entries ++ map (λ row. row.entry) now.row-iterator ≡ map (λ row. row.entry) now.args.rows)
+        × (paths now.entries ++ map (λ job. job.item.path.bytes) (map (λ row. row.job.now) now.row-iterator)
+            ≡ map (λ job. job.item.path.bytes) (map (λ row. row.job.now) now.args.rows));
 }

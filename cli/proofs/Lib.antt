@@ -7,14 +7,19 @@ from RattleGenerated.Prelude use List, [], refl, ◌∷◌
 from Rattle.cli.crate.needs use summary-returns-goal
 
 from Rattle.core.specs.Lemmas.Auto use with_lists
-from std.List use append-nil, append_assoc
+from std.List use append-nil, append_assoc, map-append
+from RattleGenerated.Prelude use ◌++◌
 from Rattle.cli.crate.needs use context-impl-Context-judge-returns-clause-verdict-goal
 from RattleGenerated.Prelude use drop, take, ◌≡◌
 from std.Path use sym, ◌∙◌
 from Rattle.cli.crate.needs use input-read-new-reader-requires-clause-agree-goal,
     input-read-new-reader-requires-clause-allowed-goal, input-read-into_inner-requires-goal
 
-pub ruleset default_tactic = (with_lists, append-nil, append_assoc)
+pub paths-append : (xs ys : List Entry) → paths (xs ++ ys) ≡ paths xs ++ paths ys
+paths-append [] ys = refl
+paths-append (x ∷ xs) ys = grind (paths-append xs ys)
+
+pub ruleset default_tactic = (with_lists, append-nil, append_assoc, map-append, paths-append)
 
 pub input-read-new-reader-requires-clause-agree {𝓁} : input-read-new-reader-requires-clause-agree-goal {𝓁}
 input-read-new-reader-requires-clause-agree _ _ = (λ it. it, λ it. it)
