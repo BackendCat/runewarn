@@ -2,6 +2,7 @@
 #![targets("x86_64-linux")]
 
 ghost { from Rattle.runewarn.specs use Verdict, paths };
+ghost { from std.List use map };
 
 mod context;
 mod input;
@@ -178,7 +179,6 @@ struct Review {
     wide: bool,
     tables: Tables,
     report: Report,
-    delivered: Vec<Vec<u8>>,
     entries: Vec<runewarn::Entry>,
 }
 
@@ -194,22 +194,17 @@ fn main() {
 }
 
 fn run(opts: Options) -> io::Result<u8> {
-    let mut items = opts.items;
-    items.reverse();
     let mut review = Review {
         strict: opts.strict, wide: opts.wide, tables: Tables::load(),
         report: Report::open(opts.format, opts.all || opts.strict, VERSION)?,
-        delivered: Vec::new(), entries: Vec::new(),
+        entries: Vec::new(),
     };
-    while let Some(item) = items.pop() {
-        let info = fs::symlink_metadata(&item.path);
-        if item.named && matches!(&info, Ok(meta) if meta.is_dir()) {
-            review.folder(&item.path, &mut items)?;
-            continue;
-        }
-        review.visit(&item, info)?;
+    let jobs = walk(opts.items);
+    let expected = register(&jobs);
+    for job in &jobs {
+        review.visit(job)?;
     }
-    let Some(state) = runewarn::checked_status(&review.delivered, &review.entries, review.strict) else {
+    let Some(state) = runewarn::checked_status(&expected, &review.entries, review.strict) else {
         let _ = writeln!(io::stderr(), "runewarn: the results do not match the list of files");
         return Ok(2);
     };
@@ -217,17 +212,80 @@ fn run(opts: Options) -> io::Result<u8> {
     Ok(reported(state, written))
 }
 
+enum Action {
+    Read,
+    Skip(Kind),
+    Error(&'static str),
+}
+
+struct Job {
+    item: Item,
+    action: Action,
+}
+
+// Discovery supplies the work list. Keep listing failures before any children
+// that were returned. A successfully expanded directory is not a file.
+fn walk(mut items: Vec<Item>) -> Vec<Job> {
+    let mut jobs = Vec::new();
+    items.reverse();
+    while let Some(item) = items.pop() {
+        let action = match fs::symlink_metadata(&item.path) {
+            Ok(meta) if meta.is_dir() && item.named => {
+                if folder(&item.path, &mut items) { continue; }
+                Action::Error("cannot be listed")
+            }
+            Err(_) => Action::Error("cannot be found or looked at"),
+            Ok(meta) if meta.is_file() => Action::Read,
+            Ok(meta) if meta.is_symlink() && !item.named => Action::Skip(Kind::Link),
+            Ok(meta) if meta.is_dir() => Action::Skip(Kind::Folder),
+            Ok(meta) if meta.is_symlink() => Action::Error("is a link, name the file that it leads to"),
+            Ok(_) => Action::Error("is not a regular file"),
+        };
+        jobs.push(Job { item, action });
+    }
+    jobs
+}
+
+fn folder(dir: &PathBuf, items: &mut Vec<Item>) -> bool {
+    let mut names = Vec::new();
+    let mut whole = true;
+    match fs::read_dir(dir) {
+        Err(_) => whole = false,
+        Ok(children) => for child in children {
+            match child {
+                Ok(entry) if entry.file_name().as_os_str().as_bytes() == b".git" => (),
+                Ok(entry) => names.push(entry.path().as_os_str().as_bytes().to_vec()),
+                Err(_) => whole = false,
+            }
+        },
+    }
+    names.sort();
+    while let Some(name) = names.pop() {
+        let path = PathBuf::from(OsString::from_vec(name));
+        // A folder below is walked too. Links and special files are not what a person named.
+        let named = matches!(fs::symlink_metadata(&path), Ok(meta) if meta.is_dir());
+        items.push(Item { path, lines: None, fresh: true, named });
+    }
+    whole
+}
+
+fn register(jobs: &[Job]) -> Vec<Vec<u8>>
+    ensures { result ≡ map (λ job. job.item.path.bytes) jobs.now }
+{
+    let mut names = Vec::new();
+    for job in jobs {
+        names.push(job.item.path.as_path().as_os_str().as_bytes().to_vec());
+    }
+    names
+}
+
 impl Review {
-    fn visit(&mut self, item: &Item, info: io::Result<fs::Metadata>) -> io::Result<()> {
-        let raw = item.path.as_os_str().as_bytes();
-        self.delivered.push(raw.to_vec());
-        match info {
-            Err(_) => self.error(raw, "cannot be found or looked at"),
-            Ok(meta) if meta.is_file() => self.file(item),
-            Ok(meta) if meta.is_symlink() && !item.named => self.skip(raw, Kind::Link),
-            Ok(meta) if meta.is_dir() => self.skip(raw, Kind::Folder),
-            Ok(meta) if meta.is_symlink() => self.error(raw, "is a link, name the file that it leads to"),
-            Ok(_) => self.error(raw, "is not a regular file"),
+    fn visit(&mut self, job: &Job) -> io::Result<()> {
+        let raw = job.item.path.as_path().as_os_str().as_bytes();
+        match job.action {
+            Action::Read => self.file(&job.item),
+            Action::Skip(kind) => self.skip(raw, kind),
+            Action::Error(message) => self.error(raw, message),
         }
     }
 
@@ -240,34 +298,6 @@ impl Review {
     fn skip(&mut self, raw: &[u8], kind: Kind) -> io::Result<()> {
         self.entries.push((raw.to_vec(), 0, 0, 0, runewarn::SKIPPED));
         self.report.event(raw, kind, kind.meaning(), None)
-    }
-
-    fn folder(&mut self, dir: &PathBuf, items: &mut Vec<Item>) -> io::Result<()> {
-        let mut names = Vec::new();
-        let mut whole = true;
-        match fs::read_dir(dir) {
-            Err(_) => whole = false,
-            Ok(children) => for child in children {
-                match child {
-                    Ok(entry) if entry.file_name().as_os_str().as_bytes() == b".git" => (),
-                    Ok(entry) => names.push(entry.path().as_os_str().as_bytes().to_vec()),
-                    Err(_) => whole = false,
-                }
-            },
-        }
-        if !whole {
-            let raw = dir.as_os_str().as_bytes();
-            self.delivered.push(raw.to_vec());
-            self.error(raw, "cannot be listed")?;
-        }
-        names.sort();
-        while let Some(name) = names.pop() {
-            let path = PathBuf::from(OsString::from_vec(name));
-            // A folder below is walked too. Links and special files are not what a person named.
-            let named = matches!(fs::symlink_metadata(&path), Ok(meta) if meta.is_dir());
-            items.push(Item { path, lines: None, fresh: true, named });
-        }
-        Ok(())
     }
 
     // Whole files, names and valid stretches use the same choice of marks.

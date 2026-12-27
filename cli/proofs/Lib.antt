@@ -6,12 +6,15 @@ from Rattle.cli.specs use Paired
 from RattleGenerated.Prelude use List, [], refl, ◌∷◌
 from Rattle.cli.crate.needs use summary-returns-goal
 
-pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+from Rattle.core.specs.Lemmas.Auto use with_lists
+from std.List use append-nil, append_assoc
 from Rattle.cli.crate.needs use context-impl-Context-judge-returns-clause-verdict-goal
 from RattleGenerated.Prelude use drop, take, ◌≡◌
 from std.Path use sym, ◌∙◌
 from Rattle.cli.crate.needs use input-read-new-reader-requires-clause-agree-goal,
     input-read-new-reader-requires-clause-allowed-goal, input-read-into_inner-requires-goal
+
+pub ruleset default_tactic = (with_lists, append-nil, append_assoc)
 
 pub input-read-new-reader-requires-clause-agree {𝓁} : input-read-new-reader-requires-clause-agree-goal {𝓁}
 input-read-new-reader-requires-clause-agree _ _ = (λ it. it, λ it. it)
