@@ -48,7 +48,8 @@ scanner=${RUNEWARN:-}
 unset GIT_LITERAL_PATHSPECS
 patterns=("$@")
 while IFS= read -r -d '' pattern; do
-    patterns+=(":(top,exclude)$pattern")
+    # An empty exclusion would match the entire tree.
+    [[ -z $pattern ]] || patterns+=(":(top,exclude)$pattern")
 done < <(git config -z --get-all runewarn.exclude || true)
 
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/runewarn.XXXXXXXXXX")

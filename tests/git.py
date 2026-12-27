@@ -47,6 +47,9 @@ Path("old").write_text(f"a{M}\nb\nc\n")
 Path("gone").write_text(M)
 git("add", "-A")
 assert "2 invisible characters to look at in 2 files" in run(1, script)
+git("config", "runewarn.exclude", "")
+assert "2 invisible characters to look at in 2 files" in run(1, script)
+git("config", "--unset", "runewarn.exclude")
 start = commit()
 
 # A mark from before does not count when another line changes, and does when its own line changes.
