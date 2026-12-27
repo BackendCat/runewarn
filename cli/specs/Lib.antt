@@ -1,4 +1,5 @@
-from RattleGenerated.Prelude use List, Some, length, ℕ, ◌-◌, ◌<◌, ◌≤◌, ◌≡◌, ◌≢◌
+from Rattle.runewarn.specs use Directed
+from RattleGenerated.Prelude use Bool, List, Some, drop, length, take, ℕ, ◌-◌, ◌<◌, ◌≤◌, ◌≡◌, ◌≢◌
 from native.List use get_elem?
 
 -- Byte offsets in one UTF-8 input. Only LF separates lines.
@@ -10,3 +11,14 @@ Start bytes lo = 0 < lo → get_elem? bytes (lo - 1) ≡ Some 10
 
 abbrev pub Stop : List ℕ → ℕ → Type 0
 Stop bytes hi = hi ≤ length bytes × (hi < length bytes → get_elem? bytes hi ≡ Some 10)
+
+-- The whole line, including characters on either side of the mark.
+abbrev pub Line : List ℕ → List ℕ → ℕ → ℕ → Bool → Type 0
+Line bytes bidi lo hi rtl =
+    Start bytes lo × Stop bytes hi × NoFeed bytes lo hi
+    × Directed (drop lo (take hi bytes)) bidi rtl
+
+-- At a separator or EOF use the line that ends there.
+abbrev pub Flag : List ℕ → List ℕ → ℕ → Bool → Type 0
+Flag bytes bidi at rtl =
+    (lo : ℕ) × (hi : ℕ) × lo ≤ at × at ≤ hi × Line bytes bidi lo hi rtl

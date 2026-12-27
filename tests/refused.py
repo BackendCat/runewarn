@@ -58,6 +58,8 @@ LIBRARY = [
 CLI_PROOFS = [
     ("return lo;", "return lo - 1;"),
     ("return hi;", "return hi + 1;"),
+    ("at < self.line_start || at >= self.line_end", "self.line_end == 0"),
+    ("self.text[start..stop]", "self.text[at..stop]"),
 ]
 PROGRAM = [
     ("output.rt", "last.extra.push((p.code, name));", "last.extra.clear();"),
@@ -83,9 +85,7 @@ PROGRAM = [
     ("main.rt", "moved || lines.is_none()", "lines.is_none()"),
     ("main.rt", "name == runewarn::REVIEW || kind == runewarn::CLEAR", "kind == runewarn::CLEAR"),
     ("main.rt", "self.report.file_done(raw)?;\n        self.entries.push((raw.to_vec(), 0, 0, 1", "self.entries.push((raw.to_vec(), 0, 0, 1"),
-    ("context.rt", "if at >= self.line_end {", "if true {"),
-    ("context.rt", "if at >= self.line_end {", "if self.line_end == 0 {"),
-    ("context.rt", "self.text[start..self.line_end]", "self.text[at..self.line_end]"),
+    ("context.rt", "if at < self.line_start || at >= self.line_end {", "if true {"),
     ("main.rt", "runewarn::escape(raw).len() <= PATHS", "0 <= PATHS"),
 ]
 SCRIPTS = [

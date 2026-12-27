@@ -54,8 +54,10 @@ impl Tables {
         }
     }
 
-    pub fn over<'a>(&'a self, text: &'a str) -> Context<'a> {
-        Context { tables: self, text, line_end: 0, rtl: false }
+    pub fn over<'a>(&'a self, text: &'a str) -> Context<'a>
+        ensures { result.text.now ≡ text.now × result.tables.now ≡ self.now }
+    {
+        Context { tables: self, text, line_start: 0, line_end: 0, rtl: false }
     }
 }
 
@@ -63,25 +65,46 @@ impl Tables {
 pub struct Context<'a> {
     tables: &'a Tables,
     text: &'a str,
+    line_start: usize,
     line_end: usize,
     rtl: bool,
+    ghost cached: {
+        0 < line_end → specs.Line text.now (drop 0x110000 tables.now.properties) line_start line_end rtl
+    },
 }
 
 impl Context<'_> {
-    /// Marks have to come in the order of the text.
-    pub fn expected(&mut self, at: usize, end: usize, code: u32) -> bool {
+    fn locate(&mut self, at: usize)
+        requires { at ≤ length self.old.text.now }
+        ensures same { self.new.text.now ≡ self.old.text.now × self.new.tables.now ≡ self.old.tables.now }
+        ensures flag {
+            specs.Flag self.old.text.now (drop 0x110000 self.old.tables.now.properties) at self.new.rtl
+        }
+    {
+        if at < self.line_start || at >= self.line_end {
+            let bytes = self.text.as_bytes();
+            let start = line_start(bytes, at);
+            let stop = line_end(bytes, at);
+            let bidi = &self.tables.properties[0x110000..];
+            let rtl = runewarn::rtl(&self.text[start..stop], bidi);
+            *self = Self { tables: self.tables, text: self.text, line_start: start, line_end: stop, rtl };
+        }
+    }
+
+    pub fn expected(&mut self, at: usize, end: usize, code: u32) -> bool
+        ensures same { self.new.text.now ≡ self.old.text.now × self.new.tables.now ≡ self.old.tables.now }
+        ensures flag {
+            specs.Flag self.old.text.now (drop 0x110000 self.old.tables.now.properties) at self.new.rtl
+        }
+    {
         let before = &self.text[..at];
         let left = before.chars().next_back().map(|c| c as u32).unwrap_or(0);
         let rows: &[Row] = match self.tables.rows.get(&key(code, left)) {
             Some(group) => group.as_slice(),
             None => &[],
         };
-        let (joins, bidi) = self.tables.properties.split_at(0x110000);
-        if at >= self.line_end {
-            let start = line_start(self.text.as_bytes(), at);
-            self.line_end = line_end(self.text.as_bytes(), at);
-            self.rtl = runewarn::rtl(&self.text[start..self.line_end], bidi);
-        }
+        self.locate(at);
+        let joins = &self.tables.properties[..0x110000];
         runewarn::classify(self.text.as_bytes(), rows, code, before, &self.text[end..], joins, self.rtl)
     }
 }
