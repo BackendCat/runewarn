@@ -68,6 +68,14 @@ CONTEXT = [
 CLI_PROOFS = [("cli/src/context.rt", old, new) for old, new in CONTEXT] + [
     ("cli/src/main.rt", "room, self.wide)", "room, false)"),
     ("cli/src/main.rt", "exit_code(state, write.is_ok())", "exit_code(state, true)"),
+    ("cli/src/main.rt", "jobs.push(job);", "if !items.is_empty() { jobs.push(job); }"),
+    ("cli/src/main.rt", "plan.jobs.as_slice()", "&plan.jobs[..plan.jobs.len() - 1]"),
+    ("cli/src/main.rt", "let row = self.visit(job)?;",
+     "if rows.len() + 1 == plan.jobs.len() { continue; }\n            let row = self.visit(job)?;"),
+    ("cli/src/main.rt", "self.visit(job)?", "self.visit(&plan.jobs[0])?"),
+    ("cli/src/main.rt", "rows.push(row);", "rows.push(row); rows.push(self.visit(job)?);"),
+    ("cli/src/main.rt", "let entry = (raw.to_vec(), input.declared", 'let entry = (b"elsewhere".to_vec(), input.declared'),
+    ("cli/src/main.rt", 'reason("link, not followed")', 'reason("")'),
 ]
 PROGRAM = [
     ("output.rt", "last.extra.push((p.code, name));", "last.extra.clear();"),
@@ -79,9 +87,9 @@ PROGRAM = [
     ("main.rt", "out.sort_unstable();", ""),
     ("main.rt", "!(code == 0xfeff && byte != 0 && start == 0) && ", ""),
     ("main.rt", "room -= hits.len();", ""),
-    ("main.rt", 'Kind::Encoding.meaning(), None)?;\n                if self', 'Kind::Encoding.meaning(), None)?;\n                if false && self'),
+    ("main.rt", 'note = Some(message);\n                if self', 'note = Some(message);\n                if false && self'),
     ("main.rt", 'if names.last().is_some_and(|b| *b != 0) { return Err("the list on stdin is cut off: no NUL byte at its end"); }', ""),
-    ("main.rt", "review.report.finish(&review.entries, review.wide, state)", "{ let _ = review.report.finish(&review.entries, review.wide, state); Ok(()) }"),
+    ("main.rt", "review.report.finish(&checked, review.wide)", "{ let _ = review.report.finish(&checked, review.wide); Ok(()) }"),
     ("main.rt", "} else if b & 0xc0 != 0x80 {", "} else {"),
     ("output.rt", "'\\n' => out.push_str(\"%0A\"),", ""),
     ("output.rt", "!c.is_control() && !runewarn::marked(true, c as u32)", "!c.is_control()"),
@@ -92,11 +100,11 @@ PROGRAM = [
     ("main.rt", "with_returns(text, bad > 0, hits)", "with_returns(text, false, hits)"),
     ("main.rt", "moved || lines.is_none()", "lines.is_none()"),
     ("main.rt", "name == runewarn::REVIEW || kind == runewarn::CLEAR", "kind == runewarn::CLEAR"),
-    ("main.rt", "self.report.file_done(raw)?;\n        self.entries.push((raw.to_vec(), 0, 0, 1", "self.entries.push((raw.to_vec(), 0, 0, 1"),
+    ("main.rt", "self.report.file_done(raw)?;\n        self.report.event(raw, Kind::Error", "self.report.event(raw, Kind::Error"),
     ("context.rt", "if at < self.line_start || at >= self.line_end {", "if true {"),
     ("main.rt", "runewarn::escape(raw).len() <= PATHS", "0 <= PATHS"),
-    ("main.rt", "review.visit(&item, info)?;", "if !items.is_empty() { review.visit(&item, info)?; }"),
-    ("main.rt", "review.strict) else", "false) else"),
+    ("main.rt", "Ok(opts)\n}", "if opts.items.len() > 1 { opts.items.pop(); }\n    Ok(opts)\n}"),
+    ("main.rt", "opts.strict) else", "false) else"),
     ("main.rt", "wide: opts.wide,", "wide: false,"),
 ]
 SCRIPTS = [

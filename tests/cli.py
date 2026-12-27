@@ -47,6 +47,13 @@ assert kinds(2, "incomplete", "plain", "missing") == ["error"]
 put("binary", b"\x89PNG\x00\xff\xe2\x80\xae")
 assert kinds(0, "skipped", "binary", "plain") == ["binary"]
 assert kinds(1, "review", "--strict", "binary") == ["binary"]
+# A clean first file must never stand for both inputs.
+put("last", "one\n\u202e")
+assert kinds(1, "review", "--strict", "plain", "last") == ["review"]
+# Two occurrences of the same name can require different work.
+twice = doc(1, "review", "--all", "--lines0", data=b"last\0001-1\0last\0002-2\0")
+assert [e["kind"] for e in twice["events"]] == ["old", "review"]
+assert twice["counts"]["accepted_files"] == twice["counts"]["review_files"] == 1
 # A NUL byte in text does not make it binary, and a mark beside it is found.
 put("nul", "/* \0 */ a\u202e")
 assert kinds(1, "review", "nul") == ["review"]
@@ -132,6 +139,14 @@ assert kinds(0, "skipped", "--files0") == []
 assert doc(0, "clean", "--files0", data=b"space\0plain\0plain\0")["counts"]["files"] == 3
 assert kinds(0, "skipped", "--files0", data=b"walk/sub\0link\0") == ["folder", "link"]
 assert kinds(2, "incomplete", "--files0", data=b"plain\0gone\0") == ["error"]
+mixed = doc(2, "incomplete", "--files0", data=b"plain\0missing\0link\0walk/sub\0binary\0")
+assert mixed["counts"]["files"] == 5
+assert [(e["path"], e["kind"], e["name"]) for e in mixed["events"]] == [
+    ("missing", "error", "cannot be found or looked at"),
+    ("link", "link", "link, not followed"),
+    ("walk/sub", "folder", "folder or submodule, not read"),
+    ("binary", "binary", "binary, not read"),
+]
 for args, data in [(["--files0"], b"plain"), (["--files0"], b"plain\0\0"), (["--files0"], b"\0"), (["--files0", "plain"], b""), ([], b""),
                    (["--files0", "--lines0"], b""), (["--json", "--sarif", "plain"], b""), (["--jsno"], b"")] + [
                    (["--lines0"], b"sample\0" + x) for x in (b"", b"all", b"1\0", b"0-1\0", b"2-1\0", b"1-\0", b"1-2,\0", b"+1-2\0", b"1-99999999999999999999999\0")]:
