@@ -35,15 +35,26 @@ options are checked by tests.
 |---|---|---|
 | A successful library read received exactly the declared byte count and then obtained zero from one further read. | proof | `through_eof`, [ReadThrough](../specs/Delivery.antt) |
 | A summary exists exactly when the two supplied name lists match in order, including repeats. Each entry counts once. Internal state 0 needs a nonempty list of clear entries with matching lengths and zero final reads. | proof | `checked_status`, [Finished, bucket and policy](../specs/Delivery.antt) |
+| Before checking files, the CLI records each input in order. A summary requires one result per recorded input, including repeated paths. Errors and skips carry a reason. | proof | [Paired, Summary and Explained](../cli/specs/Lib.antt), [walk, collect and summary](../cli/src/main.rt), [loop invariants](../cli/proofs/Invariants.antt) |
 | A failed report write takes precedence over review and gives exit 2. | proof from the supplied write result, with tests for the write and delivery of its result | [reported](../cli/src/main.rt), `exit_code`, [cli.py](../tests/cli.py) with `/dev/full` |
 | Escaped path bytes fit inside a JSON string. | proof | `escape`, [json_text](../proofs/Lib.antt) |
 | A normal file passes. A missing file or FIFO fails. The report survives unusual file names. | tests | `plain`, `missing`, `pipe` and `raw` in [cli.py](../tests/cli.py), [SARIF validation](../tests/sarif.py) |
 
 The read contract is conditional on success. It does not promise
-termination or acceptance. The two lists for the summary both come from
-the caller. A file missed by both would not be detected. Internal state
-0 is stronger than **process exit 0**, which can include accepted or
-skipped entries. See [report statuses](usage.md#what-passed).
+termination or acceptance. Internal state 0 is stronger than **process
+exit 0**, which can include accepted or skipped entries. See
+[report statuses](usage.md#what-passed).
+
+The CLI records the raw path when it takes a request from the queue.
+A directory successfully expanded by the system contributes its children.
+A listing failure counts as an error even if some children were found.
+The CLI then checks the fixed list in order. Two requests for the same
+path can select different lines. The summary counts both.
+
+The proof does not cover how the operating system walks directories,
+which paths Git and the option parser supply, or how the report is
+printed. A path left out before it reaches the queue cannot be detected
+by matching results. The walk skips `.git` entries.
 
 ## Together
 
@@ -83,8 +94,9 @@ skipped entries. See [report statuses](usage.md#what-passed).
   For both sets, check whole files with `--strict --wide` and inspect skips.
 - A directory scan is no snapshot. Size and timestamp checks can miss a
   concurrent change. Scan a stable tree or compare immutable commits.
-- The program reads one whole file at a time. It also stores names, entries,
-  ranges and marks. Since 0.2.0 it computes direction once per marked line.
+- The program reads one whole file at a time. It keeps the full work list,
+  paths, ranges, results and marks in memory. Since 0.2.0 it computes
+  direction once per marked line.
   Git needs temporary space for changed blobs and diffs. Set job
   limits and treat a killed process as incomplete.
 - Paths and positions appear in logs. Git writes blob contents to a private

@@ -76,6 +76,9 @@ CLI_PROOFS = [("cli/src/context.rt", old, new) for old, new in CONTEXT] + [
     ("cli/src/main.rt", "rows.push(row);", "rows.push(row); rows.push(self.visit(job)?);"),
     ("cli/src/main.rt", "let entry = (raw.to_vec(), input.declared", 'let entry = (b"elsewhere".to_vec(), input.declared'),
     ("cli/src/main.rt", 'reason("link, not followed")', 'reason("")'),
+    ("cli/src/main.rt", "let item = items.pop()?;", "if items.len() == 1 { return None; } let item = items.pop()?;"),
+    ("cli/src/main.rt", "self.skip(job, skip.kind, skip.why)", 'self.skip(job, skip.kind, reason("other"))'),
+    ("cli/src/main.rt", "summary(&plan, rows, opts.strict)", "summary(&plan, Vec::new(), opts.strict)"),
 ]
 PROGRAM = [
     ("output.rt", "last.extra.push((p.code, name));", "last.extra.clear();"),
