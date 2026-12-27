@@ -4,7 +4,7 @@ pub mod Direction
 
 pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
 from Rattle.cli.crate.needs use context-impl-Context-judge-returns-clause-verdict-goal
-from Rattle.runewarn.specs.Context use Decision
+from RattleGenerated.Prelude use drop, take, ◌≡◌
 from Rattle.cli.crate.needs use input-read-new-reader-requires-clause-agree-goal,
     input-read-new-reader-requires-clause-allowed-goal, input-read-into_inner-requires-goal
 
@@ -21,8 +21,11 @@ input-read-new-reader-requires-clause-allowed _ _ _ _ _ _ _ _ _ _ = tt
 -- even for a mark whose verdict does not depend on direction.
 pub context-impl-Context-judge-returns-clause-verdict {𝓁} : context-impl-Context-judge-returns-clause-verdict-goal {𝓁}
 context-impl-Context-judge-returns-clause-verdict known =
-    let rtl = known.borrow-locate.new.rtl in
-    let decided : Decision known.as_bytes.result.now known.args.rows.now known.args.code
-            known.args.before.now known.checked_subslice.result.now known.checked_subslice-joins.result.now
-            rtl known.classify.result = known.classify.ensures.value in
-    (rtl, known.locate.ensures.flag, grind_qf decided)
+    let text = known.args.self.old.text.now in
+    let bytes : text ≡ known.as_bytes.result.now = grind_qf in
+    let before : take known.args.at text ≡ known.args.before.now = grind_qf in
+    let after : drop known.args.end text ≡ known.checked_subslice.result.now = grind_qf in
+    let joins : take 0x110000 known.args.self.old.tables.now.properties ≡
+            known.checked_subslice-joins.result.now = grind_qf in
+    (known.borrow-locate.new.rtl, known.locate.ensures.flag,
+        rw (before, after, joins, bytes) known.classify.ensures.value)
