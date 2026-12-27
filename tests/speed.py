@@ -16,7 +16,7 @@ for name, line in [
     times = []
     for _ in range(7):
         start = time.perf_counter()
-        text = subprocess.check_output([exe, "--strict", path], timeout=15)
+        text = subprocess.check_output([exe, "--strict", name], cwd=path.parent, timeout=15)
         times.append(time.perf_counter() - start)
         assert text.startswith(b"clean: 1 file,")
     print(name, path.stat().st_size, "median", round(statistics.median(times), 3),

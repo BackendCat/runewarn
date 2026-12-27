@@ -6,10 +6,11 @@ from pathlib import Path
 import subprocess
 import sys
 import tarfile
-from urllib.parse import unquote
 
 
 def measure(exe, archive, scratch):
+    if "/" in str(exe):
+        exe = Path(exe).absolute()
     totals = collections.Counter()
     kinds = collections.Counter()
     skipped = collections.Counter()
@@ -23,23 +24,23 @@ def measure(exe, archive, scratch):
             if member.size > 128 * 1024**2:
                 raise ValueError("oversized member")
             path = scratch / f"member{len(names):04}"
-            names[str(path)] = member.name
+            names[path.name] = member.name
             with stream.extractfile(member) as src:
                 path.write_bytes(src.read())
             size += member.size
             if size >= 32 * 1024**2 or len(names) == 256:
-                batch(exe, names, totals, kinds)
+                batch(exe, scratch, names, totals, kinds)
                 names.clear()
                 size = 0
     if names:
-        batch(exe, names, totals, kinds)
+        batch(exe, scratch, names, totals, kinds)
     print(archive.name, totals, file=sys.stderr)
     print(kinds, skipped, file=sys.stderr)
 
 
-def batch(exe, names, totals, kinds):
+def batch(exe, scratch, names, totals, kinds):
     proc = subprocess.run([exe, "--json", "--all", *sys.argv[4:], "--", *names], stdout=subprocess.PIPE,
-                          timeout=45, check=False)
+                          cwd=scratch, timeout=45, check=False)
     report = json.loads(proc.stdout)
     counts = report["counts"]
     assert counts["files"] == len(names)
@@ -50,14 +51,14 @@ def batch(exe, names, totals, kinds):
     totals.update(counts)
     content = {}
     for event in report["events"]:
-        path = unquote(event["path"], errors="surrogateescape")
+        path = event["path"]
         source = names[path]
         kind = event["kind"]
         code = event.get("code", "")
         kinds[kind, code] += 1
         if kind == "review":
             if path not in content:
-                content[path] = Path(path).read_bytes()
+                content[path] = (scratch / path).read_bytes()
             b = content[path]
             offset = event["byte"]
             snippet = b[max(0,offset-38):event["end"]+38].decode("utf-8", "replace")

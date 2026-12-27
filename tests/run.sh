@@ -31,6 +31,9 @@ python3 -I tests/judge.py .cache/ucd "$exe" .cache/judge "$oracle"
 printf 'a\rb\r\rc\r\r\nlast\r' >"$work/returns"
 mkdir "$work/"$'dir\u200b'
 TMPDIR="$PWD/$work/"$'dir\u200b' python3 -I tests/compare.py "$exe" "$work/returns" "$work/files/sample.js" .cache/judge/{commenting-out,stretched-string,invisible-function,homoglyph-function}.txt
+tar -cf "$work/examples.tar" -C examples login.js fa.txt
+python3 -I tools/corpus.py "$exe" "$work/examples.tar" "$work/"$'dir\u200b'/members >"$work/reviews"
+grep -qF '["login.js", 1, "U+2028",' "$work/reviews"
 # A broken setup must not get credit for catching any planted fault.
 if python3 -I tests/refused.py scripts "$work/control" "$PWD/$work/absent" >"$work/refused" 2>&1; then
     exit 1
