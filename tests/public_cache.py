@@ -13,7 +13,11 @@ class Cache(unittest.TestCase):
             folder = Path(tmp)
             name = (root / "tools/unicode.sha256").read_text().split()[1]
             (folder / name).write_bytes(b"changed")
+            (folder / "DerivedCoreProperties.txt").touch()
+            (folder / "PropList.txt").touch()
+            (folder / "utf8_test.go").write_bytes(b"changed")
             for script, args in [("tools/tables.py", [folder]),
+                                 ("tests/judge.py", [folder, "unused", folder, "unused"]),
                                  ("tests/sarif.py", ["unused", folder, folder / name])]:
                 with self.subTest(script=script):
                     call = subprocess.run([sys.executable, "-IBO", root / script, *args],
