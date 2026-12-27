@@ -22,7 +22,8 @@ assert workflow["on"] == "pull_request"
 # The example runs just the review Action, without checking out the change.
 actions = [step.get("uses") for job in workflow["jobs"].values() for step in job["steps"]]
 assert actions == [f"BackendCat/runewarn@v{version}"]
-assert hook["repos"][0]["rev"] == f"v{version}"
+assert any(repo["repo"] == "https://github.com/BackendCat/runewarn" and repo["rev"] == f"v{version}"
+           and any(item["id"] == "runewarn" for item in repo["hooks"]) for repo in hook["repos"])
 
 env = dict(HOME=str(root), PATH=f"{root}:{os.environ['PATH']}")
 # The pin is committed after the first build. The tag job checks it separately.
