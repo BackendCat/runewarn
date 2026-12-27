@@ -11,7 +11,8 @@ import jsonschema
 
 exe = Path(sys.argv[1]).resolve()
 raw = Path(sys.argv[3]).read_bytes()
-assert hashlib.sha256(raw).hexdigest() == "ad6db49878699b091f3eeb765b6e29e92a34bad4da88664d000c923b549c3a25"
+if hashlib.sha256(raw).hexdigest() != "ad6db49878699b091f3eeb765b6e29e92a34bad4da88664d000c923b549c3a25":
+    raise ValueError("wrong SHA-256 for the SARIF schema")
 validator = jsonschema.Draft7Validator(json.loads(raw), format_checker=jsonschema.Draft7Validator.FORMAT_CHECKER)
 os.chdir(sys.argv[2])
 name = os.fsdecode(bytes(i for i in range(1, 256) if i != 47))

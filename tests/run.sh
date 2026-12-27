@@ -21,6 +21,7 @@ for project in bumpalo crossbeam fdlibm flume rustix; do
 done
 
 python3 -I tests/paths.py
+python3 -I tests/public_cache.py
 python3 -I tests/readme.py "$exe" "$work/example"
 python3 -I tests/cli.py "$exe" "$work/files"
 schema=.cache/sarif-schema-2.1.0.json

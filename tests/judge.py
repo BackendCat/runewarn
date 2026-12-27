@@ -19,9 +19,11 @@ def external(name, url, digest):
     path = work / name
     if not path.exists():
         data = subprocess.check_output(["curl", "-qfsSL", "--retry", "5", "--retry-delay", "5", "--max-time", "45", url])
-        assert hashlib.sha256(data).hexdigest() == digest
+        if hashlib.sha256(data).hexdigest() != digest:
+            raise ValueError(f"wrong SHA-256 for {name}")
         path.write_bytes(data)
-    assert hashlib.sha256(path.read_bytes()).hexdigest() == digest
+    if hashlib.sha256(path.read_bytes()).hexdigest() != digest:
+        raise ValueError(f"wrong SHA-256 for {name}")
     return path
 
 
