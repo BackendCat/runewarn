@@ -60,6 +60,9 @@ CLI_PROOFS = [
     ("return hi;", "return hi + 1;"),
     ("at < self.line_start || at >= self.line_end", "self.line_end == 0"),
     ("self.text[start..stop]", "self.text[at..stop]"),
+    ("joins, self.rtl)", "joins, true)"),
+    ("rows, code, before, &self.text[end..]", 'rows, code, "", &self.text[end..]'),
+    ("&self.text[end..]", "&self.text[at..]"),
 ]
 PROGRAM = [
     ("output.rt", "last.extra.push((p.code, name));", "last.extra.clear();"),

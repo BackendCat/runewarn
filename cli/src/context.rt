@@ -1,3 +1,4 @@
+ghost { from Rattle.runewarn.specs use Decision };
 use crate::unicode::NAMES;
 use std::collections::HashMap;
 
@@ -104,6 +105,19 @@ impl Context<'_> {
             None => &[],
         };
         self.locate(at);
+        self.judge(rows, code, at, end, before)
+    }
+
+    fn judge(&self, rows: &[Row], code: u32, at: usize, end: usize, before: &str) -> bool
+        requires flag {
+            specs.Flag self.now.text.now (drop 0x110000 self.now.tables.now.properties) at self.now.rtl
+        }
+        requires prefix { before.now ≡ take at self.now.text.now }
+        ensures {
+            Decision self.now.text.now rows.now code (take at self.now.text.now) (drop end self.now.text.now)
+                (take 0x110000 self.now.tables.now.properties) self.now.rtl result
+        }
+    {
         let joins = &self.tables.properties[..0x110000];
         runewarn::classify(self.text.as_bytes(), rows, code, before, &self.text[end..], joins, self.rtl)
     }
