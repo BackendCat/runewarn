@@ -52,6 +52,14 @@ assert "2 invisible characters to look at in 2 files" in run(1, script, TMPDIR="
 git("config", "runewarn.exclude", "")
 assert "2 invisible characters to look at in 2 files" in run(1, script)
 git("config", "--unset", "runewarn.exclude")
+# Follow the abbreviated report against the same staged bytes.
+Path("seven").write_text(f"z{M}\n" * 7)
+git("add", "seven")
+Path("seven").write_text("no mark")
+assert "--all" in run(1, script, "--", "seven")
+out = run(1, script, "--all", "--", "seven")
+assert out.count("seven:") == 7 and "seven:7:2:" in out, out
+git("rm", "-qf", "seven")
 start = commit()
 
 # A mark from before does not count when another line changes, and does when its own line changes.

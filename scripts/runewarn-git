@@ -5,7 +5,7 @@
 #   runewarn-git COMMIT COMMIT        what the second has and the first doesn't
 #   ... -- PATTERN...                 only these files, or not these with ':!PATTERN' (Git's path patterns)
 # git config --add runewarn.exclude PATTERN leaves files out for good, in this clone.
-# The name of a file counts if it is new. --github writes annotations. --wide also checks unusual spaces. Nothing of the change is run, and no filter or attribute of it is used.
+# The name of a file counts if it is new. --github writes annotations. --all shows every position. --wide also checks unusual spaces. Nothing of the change is run, and no filter or attribute of it is used.
 # Exit status: 0 nothing to look at, 1 something to look at, 2 not finished.
 # No file is written twice (-C): a damaged tree can name one path two times.
 set -euo pipefail -C
@@ -22,7 +22,7 @@ early_nul() {
 
 github=false
 flags=()
-while [[ ${1:-} == --github || ${1:-} == --wide ]]; do
+while [[ ${1:-} == --github || ${1:-} == --all || ${1:-} == --wide ]]; do
     if [[ $1 == --github ]]; then github=true; fi
     flags+=("$1")
     shift
