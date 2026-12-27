@@ -17,8 +17,10 @@ address=${RUNEWARN_RELEASES:-https://github.com/BackendCat/runewarn/releases/dow
 
 right() { [[ -f $1 && $(sha256sum <"$1") == "$hash  -" ]]; }
 
+[[ $folder == /* ]] || folder=$PWD/$folder
 mkdir -p -- "$folder"
-folder=$(cd -- "$folder" && pwd)
+cd -- "$folder"
+folder=$PWD
 # A cached executable can be older than the archive after a restore.
 # Each caller extracts its own verified copy and installs it in one rename.
 new=$(mktemp -d "$folder/new.XXXXXXXX")
