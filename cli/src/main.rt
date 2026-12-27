@@ -219,15 +219,16 @@ fn reason(text: &'static str) -> Reason
     Reason { text }
 }
 
-enum Action {
-    Read,
-    Skip(Kind, Reason),
-    Error(Reason),
+#[derive(Clone, Copy)]
+struct Skip {
+    kind: Kind,
+    why: Reason,
 }
 
 struct Job {
     item: Item,
-    action: Action,
+    // A lookup can fail, supply a reason to skip, or leave the file to read.
+    lookup: Result<Option<Skip>, Reason>,
 }
 
 // Register the next input before looking it up, including paths that will fail.
@@ -275,23 +276,23 @@ fn walk(mut items: Vec<Item>) -> Plan {
     let mut names = Vec::new();
     items.reverse();
     while let Some(item) = next_item(&mut items, &mut names) {
-        let action = match fs::symlink_metadata(&item.path) {
+        let lookup = match fs::symlink_metadata(&item.path) {
             Ok(meta) if meta.is_dir() && item.named => {
                 if folder(&item.path, &mut items) {
                     // A successfully expanded directory supplies children instead of a file.
                     names.pop();
                     continue;
                 }
-                Action::Error(reason("cannot be listed"))
+                Err(reason("cannot be listed"))
             }
-            Err(_) => Action::Error(reason("cannot be found or looked at")),
-            Ok(meta) if meta.is_file() => Action::Read,
-            Ok(meta) if meta.is_symlink() && !item.named => Action::Skip(Kind::Link, reason("link, not followed")),
-            Ok(meta) if meta.is_dir() => Action::Skip(Kind::Folder, reason("folder or submodule, not read")),
-            Ok(meta) if meta.is_symlink() => Action::Error(reason("is a link, name the file that it leads to")),
-            Ok(_) => Action::Error(reason("is not a regular file")),
+            Err(_) => Err(reason("cannot be found or looked at")),
+            Ok(meta) if meta.is_file() => Ok(None),
+            Ok(meta) if meta.is_symlink() && !item.named => Ok(Some(Skip { kind: Kind::Link, why: reason("link, not followed") })),
+            Ok(meta) if meta.is_dir() => Ok(Some(Skip { kind: Kind::Folder, why: reason("folder or submodule, not read") })),
+            Ok(meta) if meta.is_symlink() => Err(reason("is a link, name the file that it leads to")),
+            Ok(_) => Err(reason("is not a regular file")),
         };
-        let job = Job { item, action };
+        let job = Job { item, lookup };
         jobs.push(job);
     }
     Plan { jobs, names }
@@ -333,11 +334,19 @@ impl Review {
 
     fn visit<'a>(&mut self, job: &'a Job) -> io::Result<Row<'a>>
         ensures { (row : _) → result ≡ Ok row → row.job.now ≡ job.now }
+        ensures skipped {
+            (row : _) (skip : _) → result ≡ Ok row → job.now.lookup ≡ Ok (Some skip) →
+                row.entry.4 ≡ 3 × row.reason ≡ Some skip.why.text
+        }
+        ensures failed {
+            (row : _) (why : _) → result ≡ Ok row → job.now.lookup ≡ Err why →
+                row.entry.4 ≡ 4 × row.reason ≡ Some why.text
+        }
     {
-        match job.action {
-            Action::Read => self.file(job),
-            Action::Skip(kind, why) => self.skip(job, kind, why),
-            Action::Error(message) => self.error(job, message),
+        match job.lookup {
+            Ok(None) => self.file(job),
+            Ok(Some(skip)) => self.skip(job, skip.kind, skip.why),
+            Err(message) => self.error(job, message),
         }
     }
 

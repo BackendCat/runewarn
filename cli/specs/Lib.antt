@@ -50,5 +50,5 @@ Summary expected entries strict state =
 -- A skipped or failed input always has a reason. A file needing review
 -- can also have one (for example, a marked name on a binary file).
 abbrev pub Explained : Entry → Option (List ℕ) → Type 0
-Explained e None = e.4 < 3
+Explained e None = e.4 < 3 × e.1 ≡ e.2 × e.3 ≡ 0
 Explained e (Some reason) = 0 < length reason

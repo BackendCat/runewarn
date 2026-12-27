@@ -22,7 +22,9 @@ pub struct Input {
     pub last: usize,
 }
 
-pub fn read(path: &PathBuf) -> Result<Input, Reason> {
+pub fn read(path: &PathBuf) -> Result<Input, Reason>
+    ensures { (input : _) → result ≡ Ok input → length input.bytes ≡ input.declared × input.last ≡ 0 }
+{
     let file = OpenOptions::new().read(true).custom_flags(NOFOLLOW | NONBLOCK)
         .open(path).map_err(|_| reason("cannot open regular file"))?;
     let start = stamp(&file)?;
