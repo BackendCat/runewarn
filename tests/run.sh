@@ -28,6 +28,7 @@ if [[ ! -f $schema ]]; then
 fi
 python3 -I tests/sarif.py "$exe" "$work/files" "$schema"
 python3 -I tests/judge.py .cache/ucd "$exe" .cache/judge "$oracle"
-python3 -I tests/compare.py "$exe" "$work/files/sample.js" .cache/judge/{commenting-out,stretched-string,invisible-function,homoglyph-function}.txt
+mkdir "$work/"$'dir\u200b'
+TMPDIR="$PWD/$work/"$'dir\u200b' python3 -I tests/compare.py "$exe" "$work/files/sample.js" .cache/judge/{commenting-out,stretched-string,invisible-function,homoglyph-function}.txt
 python3 -I tests/git.py "$exe" "$work/git"
 python3 -I tests/action.py "$exe" "$work/action" "$archive"

@@ -22,7 +22,7 @@ def spans(data):
 
 def compare(path, data, broken):
     path.write_bytes(data)
-    proc = subprocess.run([sys.argv[1], "--all", "--json", path], stdout=subprocess.PIPE, timeout=30)
+    proc = subprocess.run([exe, "--all", "--json", path.name], cwd=path.parent, stdout=subprocess.PIPE, timeout=30)
     assert proc.returncode in (0, 1), proc.returncode
     events = json.loads(proc.stdout)["events"]
     assert [e["kind"] for e in events if "byte" not in e] == (["encoding"] if broken else [])
@@ -34,6 +34,7 @@ def compare(path, data, broken):
 
 if len(sys.argv) < 3:
     sys.exit(__doc__)
+exe = Path(sys.argv[1]).resolve()
 total = damaged = 0
 with TemporaryDirectory() as work:
     copy = Path(work) / "sample"

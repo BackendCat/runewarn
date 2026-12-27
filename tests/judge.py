@@ -81,7 +81,7 @@ for row in (home / "NameAliases.txt").read_text().splitlines():
 
 def compare(path, kinds):
     text = path.read_bytes().decode()
-    proc = subprocess.run([exe, "--json", "--wide", "--all", path], capture_output=True, timeout=30)
+    proc = subprocess.run([exe, "--json", "--wide", "--all", path.name], cwd=path.parent, capture_output=True, timeout=30)
     result = json.loads(proc.stdout)
     assert result["counts"]["error_files"] == 0 and proc.returncode in (0, 1)
     got = result["events"]
