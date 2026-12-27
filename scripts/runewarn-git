@@ -11,7 +11,7 @@
 set -euo pipefail -C
 export LC_ALL=C GIT_NO_REPLACE_OBJECTS=1
 
-fail() { echo "runewarn-git: $1" >&2; exit 2; }
+fail() { echo "runewarn-git: $1" >&2 || :; exit 2; }
 
 # Git's usual binary test, independent of attributes and of the scanner's
 # UTF-8 check. With LC_ALL=C, read counts bytes. EOF is not a delimiter.
@@ -54,7 +54,7 @@ mkdir "$tmp/files" || fail 'cannot prepare the temporary directory'
 unset GIT_LITERAL_PATHSPECS
 # --unified in the environment overrides -U0 in the blob comparison.
 unset GIT_DIFF_OPTS
-git config -z --get-all runewarn.exclude >"$tmp/exclusions" || [[ $? == 1 ]] || fail 'cannot read Git exclusions'
+{ git config -z --get-all runewarn.exclude || [[ $? == 1 ]]; } >"$tmp/exclusions" || fail 'cannot read Git exclusions'
 patterns=("$@")
 while IFS= read -r -d '' pattern; do
     # An empty exclusion would match the entire tree.
@@ -71,6 +71,7 @@ if (( ${#patterns[@]} )); then
     (( total == selected )) || echo "Some changed files are left out by a pattern." || exit 2
 fi
 
+exec 3>"$tmp/list" || fail 'cannot create the file list'
 while IFS= read -r -d '' meta; do
     read -r previous mode old new status <<<"$meta"
     IFS= read -r -d '' path || fail 'git broke off'
@@ -101,7 +102,8 @@ while IFS= read -r -d '' meta; do
             if (n > 0) { printf "%s%d-%d", sep, at[1], at[1] + n - 1; sep = "," } }' "$tmp/diff") || fail 'cannot list added lines'
     fi
     printf '%s\0%s\0' "$path" "$lines" >&3 || exit 2
-done <"$tmp/changes" 3>"$tmp/list"
+done <"$tmp/changes"
+exec 3>&-
 cd "$tmp/files" || fail 'cannot enter the temporary directory'
 exec <"$tmp/list" || fail 'cannot open the file list'
 status=0

@@ -82,6 +82,12 @@ for tool, body in [
     fake.chmod(0o755)
     selection = ["--", "old"] if tool in ("wc", "tr") else []
     run(2, script, *selection, PATH=f"{folder}:{env['PATH']}", ORIGINAL_PATH=env["PATH"])
+# A failed redirection can return 1 just like a missing configuration key.
+fake = root / "mktemp"
+fake.write_text('#!/bin/sh\nd=$(PATH=$ORIGINAL_PATH mktemp "$@") || exit 1\nmkdir "$d/$BLOCK"\necho "$d"\n')
+fake.chmod(0o755)
+for name in ("exclusions", "list"):
+    run(2, script, BLOCK=name, PATH=f"{root}:{env['PATH']}", ORIGINAL_PATH=env["PATH"])
 Path("old").write_text(f"a{M} changed\nb\nc\n")
 git("add", "-A")
 assert "old:1:2: " in run(1, script)
@@ -134,6 +140,7 @@ assert sum(l.startswith("::") for l in out.split("\n")) == 3, out
 assert "tests/bidi" not in run(1, script, "--", ":!tests")
 # The notice can fail before the scanner starts.
 with open("/dev/full", "wb") as full:
+    assert subprocess.run([script, "--bad"], env=env, stderr=full, timeout=60).returncode == 2
     for selection in (["--", "tests"], []):
         attempt = subprocess.run([script, *selection], env=env, stdout=full, stderr=subprocess.PIPE, timeout=60)
         assert attempt.returncode == 2, (selection, attempt.returncode, attempt.stderr)
