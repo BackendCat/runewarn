@@ -196,10 +196,9 @@ fn run(opts: Options) -> io::Result<u8> {
         wide: opts.wide, tables: Tables::load(),
         report: Report::open(opts.format, opts.all || opts.strict, VERSION)?,
     };
-    let jobs = walk(opts.items);
-    let plan = register(&jobs);
+    let plan = walk(opts.items);
     let rows = review.collect(&plan)?;
-    let Some(checked) = summary(plan, rows, opts.strict) else {
+    let Some(checked) = summary(&plan, rows, opts.strict) else {
         let _ = writeln!(io::stderr(), "runewarn: the results do not match the list of files");
         return Ok(2);
     };
@@ -233,13 +232,13 @@ struct Job {
 
 // Discovery supplies the work list. Keep listing failures before any children
 // that were returned. A successfully expanded directory is not a file.
-fn walk(mut items: Vec<Item>) -> Vec<Job> {
-    let mut jobs = Vec::new();
-    items.reverse();
+fn next_job(items: &mut Vec<Item>, names: &mut Vec<Vec<u8>>) -> Option<Job>
+    ensures { elim result [ Some job ↦ names.new ≡ names.old ++ (job.item.path.bytes ∷ []) | None ↦ names.new ≡ names.old ] }
+{
     while let Some(item) = items.pop() {
         let action = match fs::symlink_metadata(&item.path) {
             Ok(meta) if meta.is_dir() && item.named => {
-                if folder(&item.path, &mut items) { continue; }
+                if folder(&item.path, items) { continue; }
                 Action::Error(reason("cannot be listed"))
             }
             Err(_) => Action::Error(reason("cannot be found or looked at")),
@@ -249,9 +248,10 @@ fn walk(mut items: Vec<Item>) -> Vec<Job> {
             Ok(meta) if meta.is_symlink() => Action::Error(reason("is a link, name the file that it leads to")),
             Ok(_) => Action::Error(reason("is not a regular file")),
         };
-        jobs.push(Job { item, action });
+        names.push(item.path.as_path().as_os_str().as_bytes().to_vec());
+        return Some(Job { item, action });
     }
-    jobs
+    None
 }
 
 fn folder(dir: &PathBuf, items: &mut Vec<Item>) -> bool {
@@ -277,18 +277,19 @@ fn folder(dir: &PathBuf, items: &mut Vec<Item>) -> bool {
     whole
 }
 
-struct Plan<'a> {
-    jobs: &'a [Job],
+struct Plan {
+    jobs: Vec<Job>,
     names: Vec<Vec<u8>>,
-    ghost complete: { names ≡ map (λ job. job.item.path.bytes) jobs.now },
+    ghost complete: { names ≡ map (λ job. job.item.path.bytes) jobs },
 }
 
-fn register(jobs: &[Job]) -> Plan<'_>
-    ensures { result.jobs.now ≡ jobs.now }
-{
+// Each job arrives already registered. Finish discovery before checking any file.
+fn walk(mut items: Vec<Item>) -> Plan {
+    let mut jobs = Vec::new();
     let mut names = Vec::new();
-    for job in jobs {
-        names.push(job.item.path.as_path().as_os_str().as_bytes().to_vec());
+    items.reverse();
+    while let Some(job) = next_job(&mut items, &mut names) {
+        jobs.push(job);
     }
     Plan { jobs, names }
 }
@@ -316,11 +317,11 @@ fn project(rows: Vec<Row<'_>>) -> Vec<runewarn::Entry>
 }
 
 impl Review {
-    fn collect<'a>(&mut self, plan: &Plan<'a>) -> io::Result<Vec<Row<'a>>>
-        ensures { (rows : _) → result ≡ Ok rows → map (λ row. row.job.now) rows ≡ plan.now.jobs.now }
+    fn collect<'a>(&mut self, plan: &'a Plan) -> io::Result<Vec<Row<'a>>>
+        ensures { (rows : _) → result ≡ Ok rows → map (λ row. row.job.now) rows ≡ plan.now.jobs }
     {
         let mut rows = Vec::new();
-        for job in plan.jobs {
+        for job in plan.jobs.as_slice() {
             let row = self.visit(job)?;
             rows.push(row);
         }
@@ -504,15 +505,15 @@ impl Review {
 
 // A report cannot take a bare status or a different list of entries.
 struct Checked<'a> {
-    plan: Plan<'a>,
+    plan: &'a Plan,
     entries: Vec<runewarn::Entry>,
     strict: bool,
     state: u8,
-    ghost accounted: { specs.Summary plan.names entries strict state },
+    ghost accounted: { specs.Summary plan.now.names entries strict state },
 }
 
-fn summary<'a>(plan: Plan<'a>, rows: Vec<Row<'a>>, strict: bool) -> Option<Checked<'a>>
-    requires { map (λ row. row.job.now) rows ≡ plan.jobs.now }
+fn summary<'a>(plan: &'a Plan, rows: Vec<Row<'a>>, strict: bool) -> Option<Checked<'a>>
+    requires { map (λ row. row.job.now) rows ≡ plan.now.jobs }
     ensures complete { result ≢ None }
     ensures {
         (done : _) → result ≡ Some done →
