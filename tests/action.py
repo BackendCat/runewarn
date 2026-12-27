@@ -21,7 +21,12 @@ import yaml
 root = Path(sys.argv[2]).resolve()
 root.mkdir()
 here = root / "runewarn"
-shutil.copytree(Path(__file__).resolve().parents[1], here, ignore=shutil.ignore_patterns(".cache", ".git", ".scratch", "bazel-*"))
+# The output may be inside the checkout. Copy just the runnable files.
+source = Path(__file__).resolve().parents[1]
+(here / "scripts").mkdir(parents=True)
+for name in ("action.yml", ".pre-commit-hooks.yaml", "scripts/action.sh", "scripts/get.sh",
+             "scripts/pre-commit.sh", "scripts/release.sha256", "scripts/runewarn-git"):
+    shutil.copy2(source / name, here / name)
 # The GitHub runner supplies these inputs to a single Bash step.
 action_file = yaml.safe_load((here / "action.yml").read_text())
 assert action_file["inputs"]["token"]["default"] == "${{ github.token }}"
@@ -101,7 +106,8 @@ for key, value in [("user.name", "Test"), ("user.email", "test@example.invalid")
 Path("old").write_text(f"a{M}\nb\n")
 Path("same").write_text("x")
 fork = served["fork"] = commit()
-Path("later").write_text(M)
+# Keep a distinct blob so the later deletion cannot become an exact rename.
+Path("later").write_text("later" + M)
 base = commit()
 git("switch", "-qc", "topic", fork)
 Path("old").write_text(f"a{M}\nb changed\n")
@@ -202,6 +208,8 @@ git("update-index", "--add", "--cacheinfo", f"160000,{fork},::stop-commands::y")
 git("update-index", "--add", "--cacheinfo", f"160000,{fork},a ##[add-mask]e")
 git("commit", "-qm", "[skip ci] ::error::x")
 git("merge", "-q", "-s", "ours", "-m", "x", base)
+served["fork"] = git("merge-base", base, "HEAD")
+assert served["fork"] == base
 out = action(1, b=git("rev-parse", "HEAD"))
 reported = [l for l in out.split("\n") if l.startswith("::")]
 assert all(l.startswith("::error file=") for l in reported) and "##[" not in out.replace("::error file=##[add-mask]e,", "").replace("::##[add-mask]e:1:1", ""), out
@@ -211,6 +219,7 @@ assert found == {"many/399", "line.js", "late.js", "comment.js", f"na{M}me", f"m
 assert "utf16.js: binary, not read" in out and "start.js: binary, not read" in out and "2 binary files not read" in out and out.count("submodule not read: ") == 2, out
 git("reset", "-q", "--hard", head)
 # A check that breaks off is never a pass.
+served["fork"] = fork
 Path("line.js").write_text(M * 262145)
 assert "::error::runewarn: not finished" in action(2, b=commit())
 git("reset", "-q", "--hard", head)
