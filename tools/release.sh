@@ -4,6 +4,7 @@
 # PROGRAM is what a build with all proofs made. Without it, that build is done first.
 # The times in the archive are the date of the version in CHANGELOG.md, so that the same program gives the same archive.
 set -euo pipefail
+unset CDPATH
 
 cd "$(dirname "$0")/.."
 version=${1:-}

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Run after a proved build, Unicode comparison and tools/release.sh.
 set -euo pipefail
+unset CDPATH
 cd "$(dirname "$0")/.."
 version=$1
 oracle=${2:-bazel-bin/tests/oracle/oracle}
@@ -19,6 +20,7 @@ for project in bumpalo crossbeam fdlibm flume rustix; do
     grep -qF "rattle/third_party/$project/" "$work/$name/LICENSES-OF-OTHERS.txt"
 done
 
+python3 -I tests/paths.py
 python3 -I tests/readme.py "$exe" "$work/example"
 python3 -I tests/cli.py "$exe" "$work/files"
 schema=.cache/sarif-schema-2.1.0.json
