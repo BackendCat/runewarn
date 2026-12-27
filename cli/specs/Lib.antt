@@ -3,7 +3,7 @@ from Rattle.runewarn.specs use Directed
 from RattleGenerated.Prelude use Bool, List, Some, drop, length, take, ℕ, ◌-◌, ◌<◌, ◌≤◌, ◌≡◌, ◌≢◌
 from native.List use get_elem?
 from Rattle.runewarn.specs.Delivery use Entry, Finished, paths, policy, tally
-from RattleGenerated.Prelude use [], ◌∷◌, ◌+◌
+from RattleGenerated.Prelude use [], ◌∷◌, ◌+◌, None, Option
 
 -- Byte offsets in one UTF-8 input. Only LF separates lines.
 abbrev pub NoFeed : List ℕ → ℕ → ℕ → Type 0
@@ -46,3 +46,9 @@ Summary expected entries strict state =
     × (state ≡ policy (length expected) (tally 0 entries) (tally 2 entries)
         (tally 3 entries) (tally 4 entries) strict)
     × (state ≡ 0 → 0 < length expected × Finished entries)
+
+-- A skipped or failed input always has a reason. A file needing review
+-- can also have one (for example, a marked name on a binary file).
+abbrev pub Explained : Entry → Option (List ℕ) → Type 0
+Explained e None = e.4 < 3
+Explained e (Some reason) = 0 < length reason

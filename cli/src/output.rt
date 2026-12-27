@@ -16,15 +16,6 @@ impl Kind {
         }
     }
 
-    pub fn meaning(self) -> &'static str {
-        match self {
-            Kind::Binary => "binary, not read",
-            Kind::Encoding => "not UTF-8, read only where it is valid",
-            Kind::Link => "link, not followed",
-            Kind::Folder => "folder or submodule, not read",
-            _ => "",
-        }
-    }
 }
 
 pub struct Place {

@@ -202,7 +202,8 @@ fn run(opts: Options) -> io::Result<u8> {
     let jobs = walk(opts.items);
     let expected = register(&jobs);
     for job in &jobs {
-        review.visit(job)?;
+        let row = review.visit(job)?;
+        review.entries.push(row.entry);
     }
     let Some(state) = runewarn::checked_status(&expected, &review.entries, review.strict) else {
         let _ = writeln!(io::stderr(), "runewarn: the results do not match the list of files");
@@ -212,10 +213,23 @@ fn run(opts: Options) -> io::Result<u8> {
     Ok(reported(state, written))
 }
 
+#[derive(Clone, Copy)]
+struct Reason {
+    text: &'static str,
+    ghost present: { 0 < length text.now },
+}
+
+fn reason(text: &'static str) -> Reason
+    requires { 0 < length text.now }
+    ensures { result.text ≡ text }
+{
+    Reason { text }
+}
+
 enum Action {
     Read,
-    Skip(Kind),
-    Error(&'static str),
+    Skip(Kind, Reason),
+    Error(Reason),
 }
 
 struct Job {
@@ -232,14 +246,14 @@ fn walk(mut items: Vec<Item>) -> Vec<Job> {
         let action = match fs::symlink_metadata(&item.path) {
             Ok(meta) if meta.is_dir() && item.named => {
                 if folder(&item.path, &mut items) { continue; }
-                Action::Error("cannot be listed")
+                Action::Error(reason("cannot be listed"))
             }
-            Err(_) => Action::Error("cannot be found or looked at"),
+            Err(_) => Action::Error(reason("cannot be found or looked at")),
             Ok(meta) if meta.is_file() => Action::Read,
-            Ok(meta) if meta.is_symlink() && !item.named => Action::Skip(Kind::Link),
-            Ok(meta) if meta.is_dir() => Action::Skip(Kind::Folder),
-            Ok(meta) if meta.is_symlink() => Action::Error("is a link, name the file that it leads to"),
-            Ok(_) => Action::Error("is not a regular file"),
+            Ok(meta) if meta.is_symlink() && !item.named => Action::Skip(Kind::Link, reason("link, not followed")),
+            Ok(meta) if meta.is_dir() => Action::Skip(Kind::Folder, reason("folder or submodule, not read")),
+            Ok(meta) if meta.is_symlink() => Action::Error(reason("is a link, name the file that it leads to")),
+            Ok(_) => Action::Error(reason("is not a regular file")),
         };
         jobs.push(Job { item, action });
     }
@@ -279,25 +293,44 @@ fn register(jobs: &[Job]) -> Vec<Vec<u8>>
     names
 }
 
+struct Row<'a> {
+    job: &'a Job,
+    entry: runewarn::Entry,
+    reason: Option<&'static str>,
+    ghost same: { entry.0 ≡ job.now.item.path.bytes },
+    ghost explained: {
+        specs.Explained entry (elim reason [ Some text ↦ Some text.now | None ↦ None ])
+    },
+}
+
 impl Review {
-    fn visit(&mut self, job: &Job) -> io::Result<()> {
-        let raw = job.item.path.as_path().as_os_str().as_bytes();
+    fn visit<'a>(&mut self, job: &'a Job) -> io::Result<Row<'a>>
+        ensures { (row : _) → result ≡ Ok row → row.job.now ≡ job.now }
+    {
         match job.action {
-            Action::Read => self.file(&job.item),
-            Action::Skip(kind) => self.skip(raw, kind),
-            Action::Error(message) => self.error(raw, message),
+            Action::Read => self.file(job),
+            Action::Skip(kind, why) => self.skip(job, kind, why),
+            Action::Error(message) => self.error(job, message),
         }
     }
 
-    fn error(&mut self, raw: &[u8], message: &'static str) -> io::Result<()> {
+    fn error<'a>(&mut self, job: &'a Job, why: Reason) -> io::Result<Row<'a>>
+        ensures { (row : _) → result ≡ Ok row → row.job.now ≡ job.now × row.entry.4 ≡ 4 × row.reason ≡ Some why.text }
+    {
+        let raw = job.item.path.as_path().as_os_str().as_bytes();
         self.report.file_done(raw)?;
-        self.entries.push((raw.to_vec(), 0, 0, 1, runewarn::ERROR));
-        self.report.event(raw, Kind::Error, message, None)
+        self.report.event(raw, Kind::Error, why.text, None)?;
+        let entry = (raw.to_vec(), 0, 0, 1, runewarn::ERROR);
+        Ok(Row { job, entry, reason: Some(why.text) })
     }
 
-    fn skip(&mut self, raw: &[u8], kind: Kind) -> io::Result<()> {
-        self.entries.push((raw.to_vec(), 0, 0, 0, runewarn::SKIPPED));
-        self.report.event(raw, kind, kind.meaning(), None)
+    fn skip<'a>(&mut self, job: &'a Job, kind: Kind, why: Reason) -> io::Result<Row<'a>>
+        ensures { (row : _) → result ≡ Ok row → row.job.now ≡ job.now × row.entry.4 ≡ 3 × row.reason ≡ Some why.text }
+    {
+        let raw = job.item.path.as_path().as_os_str().as_bytes();
+        self.report.event(raw, kind, why.text, None)?;
+        let entry = (raw.to_vec(), 0, 0, 0, runewarn::SKIPPED);
+        Ok(Row { job, entry, reason: Some(why.text) })
     }
 
     // Whole files, names and valid stretches use the same choice of marks.
@@ -307,25 +340,31 @@ impl Review {
         runewarn::scan(bytes, declared, room, self.wide)
     }
 
-    fn file(&mut self, item: &Item) -> io::Result<()> {
-        let raw = item.path.as_os_str().as_bytes();
+    fn file<'a>(&mut self, job: &'a Job) -> io::Result<Row<'a>>
+        ensures { (row : _) → result ≡ Ok row → row.job.now ≡ job.now }
+    {
+        let item = &job.item;
+        let raw = item.path.as_path().as_os_str().as_bytes();
         let input = match input::read(&item.path) {
             Ok(input) => input,
-            Err(message) => return self.error(raw, message),
+            Err(message) => return self.error(job, message),
         };
         let bytes = input.bytes.as_slice();
         let name = if item.fresh { self.name(raw)? } else { runewarn::CLEAR };
+        let mut note = None;
         let kind = match std::str::from_utf8(bytes) {
             Err(_) if bytes[..bytes.len().min(HEAD)].contains(&0) => {
-                self.report.event(raw, Kind::Binary, Kind::Binary.meaning(), None)?;
+                let message = "binary, not read";
+                self.report.event(raw, Kind::Binary, message, None)?;
+                note = Some(message);
                 runewarn::SKIPPED
             }
             Ok(text) => match self.scan(bytes, input.declared, LIMIT) {
-                None => return self.error(raw, "has more than 262144 invisible characters"),
+                None => return self.error(job, reason("has more than 262144 invisible characters")),
                 Some(hits) => {
                     let hits = with_returns(text, false, hits);
                     let parts = [(0, text, hits)];
-                    if let Some(message) = self.refusal(raw, &parts) { return self.error(raw, message); }
+                    if let Some(message) = self.refusal(raw, &parts) { return self.error(job, message); }
                     if parts[0].2.is_empty() { runewarn::CLEAR }
                     else if self.findings(item, bytes, &parts)? { runewarn::REVIEW }
                     else { runewarn::ACCEPTED }
@@ -333,20 +372,24 @@ impl Review {
             },
             Err(_) => {
                 let Some(parts) = self.stretches(bytes, true) else {
-                    return self.error(raw, "has more than 262144 invisible characters");
+                    return self.error(job, reason("has more than 262144 invisible characters"));
                 };
-                if let Some(message) = self.refusal(raw, &parts) { return self.error(raw, message); }
-                self.report.event(raw, Kind::Encoding, Kind::Encoding.meaning(), None)?;
+                if let Some(message) = self.refusal(raw, &parts) { return self.error(job, message); }
+                let message = "not UTF-8, read only where it is valid";
+                self.report.event(raw, Kind::Encoding, message, None)?;
+                note = Some(message);
                 if self.findings(item, bytes, &parts)? { runewarn::REVIEW } else { runewarn::SKIPPED }
             }
         };
         self.report.file_done(raw)?;
         let kind = if name == runewarn::REVIEW || kind == runewarn::CLEAR { name } else { kind };
-        self.entries.push((raw.to_vec(), input.declared, bytes.len(), input.last, kind));
-        Ok(())
+        let entry = (raw.to_vec(), input.declared, bytes.len(), input.last, kind);
+        Ok(Row { job, entry, reason: note })
     }
 
-    fn name(&mut self, raw: &[u8]) -> io::Result<u8> {
+    fn name(&mut self, raw: &[u8]) -> io::Result<u8>
+        ensures { (kind : ℕ) → result ≡ Ok kind → kind < 3 }
+    {
         let mut verdict = runewarn::CLEAR;
         // A name has a few thousand bytes at most, so the limit of marks is out of reach.
         for (offset, text, hits) in self.stretches(raw, false).unwrap_or_default() {
@@ -386,10 +429,10 @@ impl Review {
     }
 
     /// Why these marks can't be shown.
-    fn refusal(&self, raw: &[u8], parts: &[(usize, &str, Vec<(usize, usize, u32)>)]) -> Option<&'static str> {
+    fn refusal(&self, raw: &[u8], parts: &[(usize, &str, Vec<(usize, usize, u32)>)]) -> Option<Reason> {
         let marks: usize = parts.iter().map(|part| part.2.len()).sum();
         if marks * runewarn::escape(raw).len() <= PATHS { return None; }
-        Some("has too many invisible characters for a path of this length")
+        Some(reason("has too many invisible characters for a path of this length"))
     }
 
     // True if there is something to look at.

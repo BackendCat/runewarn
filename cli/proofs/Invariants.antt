@@ -3,8 +3,8 @@ mod invariants ⦃this_target : ThisTarget⦄ where
 
 from Rattle.cli.crate.given use context-line_start-given, context-line_end-given
 from Rattle.cli.specs use NoFeed
-from RattleGenerated.Prelude use length, ◌≤◌, ◌-◌
-from Rattle.cli.crate.given use input-read-given, register-given
+from RattleGenerated.Prelude use length, ◌<◌, ◌≤◌, ◌-◌
+from Rattle.cli.crate.given use input-read-given, register-given, impl-Review-name-given
 from std.List use map
 from RattleGenerated.Prelude use ◌++◌, ◌≡◌
 
@@ -32,4 +32,10 @@ register = record {
     loop-job = λ now.
         now.names ++ map (λ job. job.item.path.bytes) now.job-iterator
         ≡ map (λ job. job.item.path.bytes) now.jobs.now;
+}
+
+abbrev pub impl-Review-name {𝓁} : impl-Review-name-given {𝓁, _}
+impl-Review-name = record {
+    loop-offset = λ now. now.verdict < 3;
+    loop-start = λ now. now.verdict < 3;
 }

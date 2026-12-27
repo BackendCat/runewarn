@@ -1,3 +1,4 @@
+use crate::{Reason, reason};
 use std::fs::{File, OpenOptions};
 use std::fs::logged::Reader;
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
@@ -9,9 +10,9 @@ const MAX_BYTES: usize = 128 * 1024 * 1024;
 
 type Stamp = (u64, i64, i64, i64, i64);
 
-fn stamp(file: &File) -> Result<Stamp, &'static str> {
-    let info = file.metadata().map_err(|_| "cannot stat file")?;
-    if !info.is_file() { return Err("not a regular file"); }
+fn stamp(file: &File) -> Result<Stamp, Reason> {
+    let info = file.metadata().map_err(|_| reason("cannot stat file"))?;
+    if !info.is_file() { return Err(reason("not a regular file")); }
     Ok((info.len(), info.mtime(), info.mtime_nsec(), info.ctime(), info.ctime_nsec()))
 }
 
@@ -21,15 +22,15 @@ pub struct Input {
     pub last: usize,
 }
 
-pub fn read(path: &PathBuf) -> Result<Input, &'static str> {
+pub fn read(path: &PathBuf) -> Result<Input, Reason> {
     let file = OpenOptions::new().read(true).custom_flags(NOFOLLOW | NONBLOCK)
-        .open(path).map_err(|_| "cannot open regular file")?;
+        .open(path).map_err(|_| reason("cannot open regular file"))?;
     let start = stamp(&file)?;
     let declared = start.0 as usize;
-    if declared > MAX_BYTES { return Err("over 128 MiB"); }
+    if declared > MAX_BYTES { return Err(reason("over 128 MiB")); }
 
     let mut reader = Reader::new(file);
-    let (bytes, last) = runewarn::through_eof(&mut reader, declared).ok_or("read failed or size changed")?;
-    if stamp(&reader.into_inner())? != start { return Err("changed during read"); }
+    let (bytes, last) = runewarn::through_eof(&mut reader, declared).ok_or(reason("read failed or size changed"))?;
+    if stamp(&reader.into_inner())? != start { return Err(reason("changed during read")); }
     Ok(Input { bytes, declared, last })
 }
