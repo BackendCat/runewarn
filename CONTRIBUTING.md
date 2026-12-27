@@ -71,13 +71,14 @@ installation. No GitHub credentials are needed.
 
 Run the unmodified tests first. Use a fresh scratch folder. The proof
 checks below start Bazel in separate copies. Batch mode avoids leaving
-a server per copy. For a CLI fault, repeat the last three commands with
+a server per copy. For a CLI fault outside the proofs, repeat the last three commands with
 `n` from 1 through the number printed by the program count command.
 
 ```sh
 work=$(mktemp -d)
 python3 -I tests/refused.py scripts "$work/scripts" "$RUNEWARN"
 python3 -I tests/refused.py proofs "$work/proofs" bazel --batch build //:runewarn
+python3 -I tests/refused.py cli-proofs "$work/context" bazel --batch build //cli
 python3 -I tests/refused.py program "$work/count" 0
 n=1
 python3 -I tests/refused.py program "$work/p$n" "$n"

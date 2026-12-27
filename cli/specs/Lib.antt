@@ -1,0 +1,12 @@
+from RattleGenerated.Prelude use List, Some, length, ℕ, ◌-◌, ◌<◌, ◌≤◌, ◌≡◌, ◌≢◌
+from native.List use get_elem?
+
+-- Byte offsets in one UTF-8 input. Only LF separates lines.
+abbrev pub NoFeed : List ℕ → ℕ → ℕ → Type 0
+NoFeed bytes lo hi = (i : ℕ) → lo ≤ i → i < hi → get_elem? bytes i ≢ Some 10
+
+abbrev pub Start : List ℕ → ℕ → Type 0
+Start bytes lo = 0 < lo → get_elem? bytes (lo - 1) ≡ Some 10
+
+abbrev pub Stop : List ℕ → ℕ → Type 0
+Stop bytes hi = hi ≤ length bytes × (hi < length bytes → get_elem? bytes hi ≡ Some 10)

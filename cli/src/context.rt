@@ -78,10 +78,36 @@ impl Context<'_> {
         };
         let (joins, bidi) = self.tables.properties.split_at(0x110000);
         if at >= self.line_end {
-            let start = before.rfind('\n').map_or(0, |feed| feed + 1);
-            self.line_end = self.text[at..].find('\n').map_or(self.text.len(), |feed| at + feed);
+            let start = line_start(self.text.as_bytes(), at);
+            self.line_end = line_end(self.text.as_bytes(), at);
             self.rtl = runewarn::rtl(&self.text[start..self.line_end], bidi);
         }
         runewarn::classify(self.text.as_bytes(), rows, code, before, &self.text[end..], joins, self.rtl)
     }
+}
+
+#[total]
+fn line_start(bytes: &[u8], at: usize) -> usize
+    requires { at ≤ length bytes.now }
+    ensures { result ≤ at × specs.Start bytes.now result × specs.NoFeed bytes.now result at }
+{
+    let mut lo = at;
+    while lo > 0 {
+        if bytes[lo - 1] == b'\n' { return lo; }
+        lo -= 1;
+    }
+    lo
+}
+
+#[total]
+fn line_end(bytes: &[u8], at: usize) -> usize
+    requires { at ≤ length bytes.now }
+    ensures { at ≤ result × specs.Stop bytes.now result × specs.NoFeed bytes.now at result }
+{
+    let mut hi = at;
+    while hi < bytes.len() {
+        if bytes[hi] == b'\n' { return hi; }
+        hi += 1;
+    }
+    hi
 }

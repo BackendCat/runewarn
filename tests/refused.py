@@ -1,7 +1,7 @@
-"""Plants faults one at a time in a copy. Those in the library have to be refused by the proofs, those in the program and the scripts have
-to be found by the tests.
+"""Plants faults one at a time in a copy. Separate proof failures from changes that the tests must catch.
 
   refused.py proofs FOLDER COMMAND...      COMMAND builds the library in a fresh copy under FOLDER, made for each fault
+  refused.py cli-proofs FOLDER COMMAND...  as above, building the CLI
   refused.py scripts FOLDER PROGRAM        both tests must pass first, then the named check must catch each fault
   refused.py program NEW_FOLDER NUMBER         only writes the copy with fault NUMBER of the program (0: how many), to be built and tested with tests/cli.py
 """
@@ -55,6 +55,10 @@ LIBRARY = [
     ("b == b'_'", "b == b'_' || b == 34"),
     ("out.push(hex(b / 16))", "out.push(hex(b))"),
 ]
+CLI_PROOFS = [
+    ("return lo;", "return lo - 1;"),
+    ("return hi;", "return hi + 1;"),
+]
 PROGRAM = [
     ("output.rt", "last.extra.push((p.code, name));", "last.extra.clear();"),
     ("output.rt", "!last.extra.iter().any", "true || last.extra.iter().any"),
@@ -81,7 +85,6 @@ PROGRAM = [
     ("main.rt", "self.report.file_done(raw)?;\n        self.entries.push((raw.to_vec(), 0, 0, 1", "self.entries.push((raw.to_vec(), 0, 0, 1"),
     ("context.rt", "if at >= self.line_end {", "if true {"),
     ("context.rt", "if at >= self.line_end {", "if self.line_end == 0 {"),
-    ("context.rt", "map_or(0, |feed| feed + 1)", "map_or(0, |feed| feed)"),
     ("context.rt", "self.text[start..self.line_end]", "self.text[at..self.line_end]"),
     ("main.rt", "runewarn::escape(raw).len() <= PATHS", "0 <= PATHS"),
 ]
@@ -133,7 +136,7 @@ def script_tests(source, work, scanner):
 
 
 def main():
-    if len(sys.argv) < 4 or (sys.argv[1] != "proofs" and len(sys.argv) != 4):
+    if len(sys.argv) < 4 or (sys.argv[1] not in ("proofs", "cli-proofs") and len(sys.argv) != 4):
         sys.exit(__doc__)
     what, folder = sys.argv[1], Path(sys.argv[2]).resolve()
     if root in folder.parents and not any(part in (".cache", ".scratch") for part in folder.relative_to(root).parts[:1]):
@@ -151,11 +154,12 @@ def main():
         return plant(folder, "cli/src/" + file, old, new)
     folder.mkdir(exist_ok=True)
     missed = 0
-    if what == "proofs":
-        for old, new in LIBRARY:
+    if what in ("proofs", "cli-proofs"):
+        file, faults = ("src/lib.rt", LIBRARY) if what == "proofs" else ("cli/src/context.rt", CLI_PROOFS)
+        for old, new in faults:
             with TemporaryDirectory(dir=folder) as work:
                 copy = Path(work) / "copy"
-                plant(copy, "src/lib.rt", old, new)
+                plant(copy, file, old, new)
                 p = subprocess.run(sys.argv[3:], cwd=copy, capture_output=True, text=True)
             text = p.stdout + p.stderr
             # A fault that doesn't compile shows nothing about the proofs.

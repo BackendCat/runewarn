@@ -1,6 +1,9 @@
 from RattleGenerated.Prelude use ThisTarget
 mod invariants ⦃this_target : ThisTarget⦄ where
 
+from Rattle.cli.crate.given use context-line_start-given, context-line_end-given
+from Rattle.cli.specs use NoFeed
+from RattleGenerated.Prelude use length, ◌≤◌, ◌-◌
 from Rattle.cli.crate.given use input-read-given
 
 -- No restriction on other sessions. through_eof specifies this reader's own calls.
@@ -8,4 +11,16 @@ abbrev pub input-read {𝓁} : input-read-given {𝓁}
 input-read = record {
     File-ghosts = record { allows = λ _ _. Unit {_} };
     AnyRead-ghosts = record { allows = λ _ _. Unit {_} };
+}
+
+abbrev pub context-line_start {𝓁} : context-line_start-given {𝓁, _}
+context-line_start = record {
+    loop-lo = λ now. now.lo ≤ now.at × NoFeed now.bytes.now now.lo now.at;
+    loop-lo-measure = λ now. now.lo;
+}
+
+abbrev pub context-line_end {𝓁} : context-line_end-given {𝓁, _}
+context-line_end = record {
+    loop-hi = λ now. now.at ≤ now.hi × now.hi ≤ length now.bytes.now × NoFeed now.bytes.now now.at now.hi;
+    loop-hi-measure = λ now. length now.bytes - now.hi;
 }
