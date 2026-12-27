@@ -34,7 +34,7 @@ assert action_file["inputs"]["exclude"]["default"] == ""
 assert action_file["runs"]["using"] == "composite"
 step, = action_file["runs"]["steps"]
 assert step["shell"] == "bash" and step["run"] == '"$GITHUB_ACTION_PATH/scripts/action.sh"'
-assert step["env"] == {"RUNEWARN_EXCLUDE": "${{ inputs.exclude }}", "RUNEWARN_TOKEN": "${{ inputs.token }}"}
+assert step["env"] == {"RUNEWARN_EXCLUDE": "${{ inputs.exclude }}", "RUNEWARN_TOKEN": "${{ inputs.token }}"}  # check inputs
 exe = Path(sys.argv[1]).resolve()
 version = subprocess.check_output([exe, "--version"], text=True).strip().split()[1]
 name = f"runewarn-{version}-linux-x86_64"
@@ -148,11 +148,11 @@ for suffix in ("{", "{}"):
 assert not seen
 served["archive"] = archive[:-1] + b"x"
 out = action(2)
-assert "is not the one" in out and "invisible" not in out
+assert "is not the one" in out and "invisible" not in out  # check archive
 served["archive"] = archive
 
 for event in ("pull_request", "pull_request_target", "merge_group"):
-    out = action(1, event)
+    out = action(1, event)  # check event
     lines = [l for l in out.split("\n") if l.startswith("::error")]
     assert len(lines) == 2 and lines[0].startswith("::error file=new.js,line=2,") and lines[1].startswith("::error file=tests/bidi,line=1,"), out
     assert "later" not in out and "1 from before" in out
@@ -164,7 +164,7 @@ assert "accepted: 1 file" in action(0, b=clean)
 assert "0 files" in action(0, b=fork)
 excluded = root / "excluded-trace"
 assert "0 files" in action(0, RUNEWARN_EXCLUDE="*", GIT_TRACE=str(excluded))
-assert excluded.read_text().count("fetch -q") == 1
+assert excluded.read_text().count("fetch -q") == 1  # check one-fetch
 for more in [dict(event="push"), dict(b="3" * 40), dict(b="HEAD"), dict(b="--upload-pack=x"), dict(a=f"$(touch '{ran}')")]:
     out = action(2, **more)
     assert "::error::runewarn: " in out, out
@@ -173,7 +173,7 @@ git("update-index", "--add", "--cacheinfo", "160000," + fork + ",module")
 git("commit", "-qm", "x")
 served["fork"] = head
 trace = root / "trace"
-assert "submodule not read: module" in action(0, b=git("rev-parse", "HEAD"), GIT_TRACE=str(trace))
+assert "submodule not read: module" in action(0, b=git("rev-parse", "HEAD"), GIT_TRACE=str(trace))  # check merge-base
 assert trace.read_text().count("fetch -q") == 1, trace.read_text()
 git("reset", "-q", "--hard", head)
 
@@ -221,7 +221,7 @@ git("reset", "-q", "--hard", head)
 # A check that breaks off is never a pass.
 served["fork"] = fork
 Path("line.js").write_text(M * 262145)
-assert "::error::runewarn: not finished" in action(2, b=commit())
+assert "::error::runewarn: not finished" in action(2, b=commit())  # check incomplete
 git("reset", "-q", "--hard", head)
 served["fork"] = None
 assert "did not say" in action(2)
@@ -278,7 +278,7 @@ if shutil.which("pre-commit"):
     run(0, "pre-commit", "install")
     Path("old").write_text(f"a{M}\nmore\n")
     git("add", "-A")
-    run(0, "git", "commit", "-qm", "x")
+    run(0, "git", "commit", "-qm", "x")  # check clean-hook
     Path("new").write_text(M)
     Path("tests").mkdir()
     Path("tests/bidi").write_text(M)
@@ -296,5 +296,5 @@ if shutil.which("pre-commit"):
     ahead = commit()
     git("switch", "-q", "hook")
     out = run(1, "pre-commit", "run", "--from-ref", ahead, "--to-ref", "HEAD")
-    assert "new:1:1: " in out and "old:1:" not in out, out
+    assert "new:1:1: " in out and "old:1:" not in out, out  # check hook-merge-base
     print("hook of pre-commit: passed")

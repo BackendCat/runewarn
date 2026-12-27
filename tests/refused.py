@@ -2,7 +2,7 @@
 to be found by the tests.
 
   refused.py proofs FOLDER COMMAND...      COMMAND builds the library in a fresh copy under FOLDER, made for each fault
-  refused.py scripts FOLDER PROGRAM        both tests must pass first, then at least one must catch each fault
+  refused.py scripts FOLDER PROGRAM        both tests must pass first, then the named check must catch each fault
   refused.py program NEW_FOLDER NUMBER         only writes the copy with fault NUMBER of the program (0: how many), to be built and tested with tests/cli.py
 """
 
@@ -86,30 +86,30 @@ PROGRAM = [
     ("main.rt", "runewarn::escape(raw).len() <= PATHS", "0 <= PATHS"),
 ]
 SCRIPTS = [
-    ("runewarn-git", 'flags+=("$1")', 'flags=("$1")'),
-    ("runewarn-git", '|| ${1:-} == --wide ', ''),
-    ("action.yml", "RUNEWARN_EXCLUDE:", "RUNEWARN_EXCLUDES:"),
-    ("runewarn-git", "range=(--cached)", "range=(HEAD)"),
-    ("runewarn-git", "--raw --no-relative", "--raw"),
-    ("runewarn-git", "--no-relative --text", "--text"),
-    ("runewarn-git", "unset GIT_LITERAL_PATHSPECS", ":"),
-    ("runewarn-git", "git diff --no-relative --text -U0", "git diff --no-relative --text -U1"),
-    ("runewarn-git", "--inter-hunk-context=0 ", ""),
-    ("runewarn-git", '"$old" "$new" >|"$tmp/diff"', '"$new" "$old" >|"$tmp/diff"'),
-    ("runewarn-git", "100644|100755|120000) ;;", "100644|100755) ;; 120000) continue ;;"),
-    ("runewarn-git", "-M100%", "-M50%"),
-    ("runewarn-git", "(( status <= 1 )) || exit 2", ""),
-    ("get.sh", 'right "$new/archive" || fail', 'true || fail'),
-    ("get.sh", 'if ! right "$folder/$archive"; then', "if false; then"),
-    ("action.sh", ".merge_group | .base_sha, .head_sha", ".pull_request | .base.sha, .head.sha"),
-    ("action.sh", '--github "$fork" "$head"', '--github "$base" "$head"'),
-    ("action.sh", "if [[ -s $work/wanted ]]; then", "if true; then"),
-    ("action.sh", '"${patterns[@]}" || status=$?', '"${patterns[@]}" || true'),
-    ("action.sh", "*) fail 'not finished, see above' ;;", "*) exit 0 ;;"),
-    ("runewarn-git", "lines=moved; fi", "continue; fi"),
-    ("runewarn-git", "set -euo pipefail -C", "set -euo pipefail"),
-    ("pre-commit.sh", '$PRE_COMMIT_FROM_REF...$PRE_COMMIT_TO_REF', '$PRE_COMMIT_FROM_REF..$PRE_COMMIT_TO_REF'),
-    ("pre-commit.sh", "elif ! git diff --cached --quiet --no-ext-diff; then", "elif false; then"),
+    ("runewarn-git", 'flags+=("$1")', 'flags=("$1")', "github-options"),
+    ("runewarn-git", '|| ${1:-} == --wide ', '', "wide-option"),
+    ("action.yml", "RUNEWARN_EXCLUDE:", "RUNEWARN_EXCLUDES:", "inputs"),
+    ("runewarn-git", "range=(--cached)", "range=(HEAD)", "only-staged"),
+    ("runewarn-git", "--raw --no-relative", "--raw", "relative-diff"),
+    ("runewarn-git", "--no-relative --text", "--text", "literal-hook"),
+    ("runewarn-git", "unset GIT_LITERAL_PATHSPECS", ":", "literal-paths"),
+    ("runewarn-git", "git diff --no-relative --text -U0", "git diff --no-relative --text -U1", "context"),
+    ("runewarn-git", "--inter-hunk-context=0 ", "", "context"),
+    ("runewarn-git", '"$old" "$new" >|"$tmp/diff"', '"$new" "$old" >|"$tmp/diff"', "added-lines"),
+    ("runewarn-git", "100644|100755|120000) ;;", "100644|100755) ;; 120000) continue ;;", "link"),
+    ("runewarn-git", "-M100%", "-M50%", "renames"),
+    ("runewarn-git", "(( status <= 1 )) || exit 2", "", "scanner-status"),
+    ("get.sh", 'right "$new/archive" || fail', 'true || fail', "archive"),
+    ("get.sh", 'if ! right "$folder/$archive"; then', "if false; then", "archive"),
+    ("action.sh", ".merge_group | .base_sha, .head_sha", ".pull_request | .base.sha, .head.sha", "event"),
+    ("action.sh", '--github "$fork" "$head"', '--github "$base" "$head"', "merge-base"),
+    ("action.sh", "if [[ -s $work/wanted ]]; then", "if true; then", "one-fetch"),
+    ("action.sh", '"${patterns[@]}" || status=$?', '"${patterns[@]}" || true', "event"),
+    ("action.sh", "*) fail 'not finished, see above' ;;", "*) exit 0 ;;", "incomplete"),
+    ("runewarn-git", "lines=moved; fi", "continue; fi", "link"),
+    ("runewarn-git", "set -euo pipefail -C", "set -euo pipefail", "duplicate-name"),
+    ("pre-commit.sh", '$PRE_COMMIT_FROM_REF...$PRE_COMMIT_TO_REF', '$PRE_COMMIT_FROM_REF..$PRE_COMMIT_TO_REF', "hook-merge-base"),
+    ("pre-commit.sh", "elif ! git diff --cached --quiet --no-ext-diff; then", "elif false; then", "clean-hook"),
 ]
 
 root = Path(__file__).resolve().parents[1]
@@ -169,12 +169,16 @@ def main():
             for test, p in script_tests(root, work, sys.argv[3]):
                 if p.returncode:
                     sys.exit(f"Unmodified {test} failed\n{p.stdout}{p.stderr}")
-        for file, old, new in SCRIPTS:
+        for file, old, new, check in SCRIPTS:
+            expected = "git.py" if file == "runewarn-git" else "action.py"
             with TemporaryDirectory(dir=folder) as work:
                 plant(Path(work) / "copy", file if file == "action.yml" else "scripts/" + file, old, new)
                 found = []
                 for test, p in script_tests(Path(work) / "copy", work, sys.argv[3]):
-                    if p.returncode and "AssertionError" in p.stderr:
+                    # The caller line in the traceback identifies the assertion, including calls through helpers.
+                    trace = p.stderr.splitlines()
+                    if (test == expected and p.returncode == 1 and any(line.startswith("AssertionError") for line in trace)
+                            and any(line.startswith("    ") and line.endswith("  # check " + check) for line in trace)):
                         found.append(test + ": " + p.stderr.strip().splitlines()[-1][:110])
             missed += not found
             print("found" if found else "NOT FOUND", "|", new, "|", *found, flush=True)

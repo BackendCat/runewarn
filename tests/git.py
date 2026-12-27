@@ -42,7 +42,7 @@ def commit():
 
 M = "\u202e"
 repository("one")
-assert "0 files" in run(0, script)
+assert "0 files" in run(0, script)  # check only-staged
 assert "temporary" in run(2, script, TMPDIR="../missing")
 Path("old").write_text(f"a{M}\nb\nc\n")
 Path("gone").write_text(M)
@@ -88,7 +88,7 @@ git("add", "-A")
 assert "1 from before" in run(0, script)
 Path("old").write_text(f"a{M}\nb\nc\nd{M}")
 git("add", "-A")
-assert "old:4:2: " in run(1, script) and "old:1:" not in run(1, script)
+assert "old:4:2: " in run(1, script) and "old:1:" not in run(1, script)  # check added-lines
 # What is staged counts, not what lies in the folder.
 Path("old").write_text(f"a{M}\nb\nc\n")
 assert "old:4:2: " in run(1, script)
@@ -125,7 +125,7 @@ Path("tests/bidi").write_text(M)
 git("add", "-A")
 git("update-index", "--add", "--cacheinfo", "160000," + start + ",module")
 out = run(1, script)
-assert "%3A%0A%3A%3Aerror" in out and "link:1:3: " in out and "tests/bidi:1:1: " in out and "new:" not in out and "2 from before" in out and "submodule not read: module" in out, out
+assert "%3A%0A%3A%3Aerror" in out and "link:1:3: " in out and "tests/bidi:1:1: " in out and "new:" not in out and "2 from before" in out and "submodule not read: module" in out, out  # check link
 out = run(1, script, "--github")
 assert sum(l.startswith("::") for l in out.split("\n")) == 3, out
 assert "tests/bidi" not in run(1, script, "--", ":!tests")
@@ -142,7 +142,7 @@ assert "1 invisible character to" in out and "left out" in out, out
 assert "0 files" in run(0, script, "--", "gone")
 os.chdir("sub")
 git("config", "diff.relative", "true")
-assert "1 invisible character to" in run(1, script)
+assert "1 invisible character to" in run(1, script)  # check relative-diff
 git("config", "--unset", "diff.relative")
 os.chdir("..")
 git("config", "--unset-all", "runewarn.exclude")
@@ -153,11 +153,11 @@ Path("long").write_text("".join(f"line {i}\n" for i in range(40)) + f"{M}\n" + "
 commit()
 Path("long").write_text(Path("long").read_text().replace("line 39", "line x").replace("end\nend\nend", "end\nx\nend"))
 git("add", "-A")
-assert "1 from before" in run(0, script)
+assert "1 from before" in run(0, script)  # check context
 git("mv", "long", "longer")
 Path("longer").write_text(Path("longer").read_text().replace("line 7", "line 7" + M))
 git("add", "-A")
-assert "longer:8:7: " in run(1, script)
+assert "longer:8:7: " in run(1, script)  # check renames
 git("reset", "-q", "--hard")
 
 # A new name counts, of a new file and of a moved one. An old name doesn't.
@@ -188,9 +188,9 @@ for key, value in settings.items():
     git("config", key, value)
 hook_env = dict(GIT_DIR=str(repository_root / ".git"), GIT_WORK_TREE=str(repository_root))
 os.chdir("sub")
-assert "U+202E" in run(1, script, **hook_env)
+assert "U+202E" in run(1, script, **hook_env)  # check literal-hook
 git("config", "runewarn.exclude", "tests/")
-assert "U+202E" in run(1, script, GIT_LITERAL_PATHSPECS="1")
+assert "U+202E" in run(1, script, GIT_LITERAL_PATHSPECS="1")  # check literal-paths
 git("config", "--unset", "runewarn.exclude")
 assert "U+202E" in run(1, script, "--", "../cafe\u0301")
 assert "0 files" in run(0, script, "--", ".")
@@ -213,7 +213,7 @@ for entries in ([(b"100644 twice", marked), (b"100644 twice", plain)], [(b"10064
     raw = b"".join(kind + b"\0" + bytes.fromhex(blob) for kind, blob in entries)
     (root / "tree").write_bytes(raw)
     tree = git("hash-object", "-t", "tree", "-w", "--literally", str(root / "tree"))
-    run(2, script, empty, tree)
+    run(2, script, empty, tree)  # check duplicate-name
 
 # A submodule turned into a file has no old blob to compare.
 git("update-index", "--add", "--cacheinfo", "160000," + start + ",former")
@@ -251,14 +251,14 @@ Path("price.txt").write_text("10\u00a0euros\n")
 Path("a.py").write_text("x\u00a0= 1\n")
 git("add", "-A")
 run(0, script)
-out = run(1, script, "--wide", "--", "*.py")
+out = run(1, script, "--wide", "--", "*.py")  # check wide-option
 assert "a.py:1:2: U+00A0" in out and "price.txt" not in out, out
 start = commit()
 Path("a.py").write_text("x\u00a0= 1\ny\u00a0= 2\n")
 end = commit()
 for options in [("--github", "--wide"), ("--wide", "--github")]:
     out = run(1, script, *options, start, end)
-    assert "::error file=a.py,line=2," in out and "line=1," not in out, out
+    assert "::error file=a.py,line=2," in out and "line=1," not in out, out  # check github-options
 run(2, script, "--wider")
 # Git may stop showing a text diff after a change, even on a green job.
 repository("binary")
@@ -285,5 +285,5 @@ assert "::notice" not in run(0, script, "--github", end, start)
 env["RUNEWARN"] = "/no/such/program"
 Path("more").write_text("fine too")
 git("add", "-A")
-run(2, script)
+run(2, script)  # check scanner-status
 print("git: passed")
