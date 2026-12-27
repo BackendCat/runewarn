@@ -31,5 +31,14 @@ python3 -I tests/judge.py .cache/ucd "$exe" .cache/judge "$oracle"
 printf 'a\rb\r\rc\r\r\nlast\r' >"$work/returns"
 mkdir "$work/"$'dir\u200b'
 TMPDIR="$PWD/$work/"$'dir\u200b' python3 -I tests/compare.py "$exe" "$work/returns" "$work/files/sample.js" .cache/judge/{commenting-out,stretched-string,invisible-function,homoglyph-function}.txt
+# A broken setup must not get credit for catching any planted fault.
+if python3 -I tests/refused.py scripts "$work/control" "$PWD/$work/absent" >"$work/refused" 2>&1; then
+    exit 1
+fi
+grep -qF "Unmodified git.py failed" "$work/refused"
+if python3 -I tests/refused.py program "$work/invalid" -1 2>"$work/usage"; then
+    exit 1
+fi
+grep -qF "Use a number from 0 to" "$work/usage"
 python3 -I tests/git.py "$exe" "$work/git"
 python3 -I tests/action.py "$exe" "$work/action" "$archive"

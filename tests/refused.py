@@ -2,7 +2,7 @@
 to be found by the tests.
 
   refused.py proofs FOLDER COMMAND...      COMMAND builds the library in a fresh copy under FOLDER, made for each fault
-  refused.py scripts FOLDER PROGRAM        tests/git.py and tests/action.py have to fail
+  refused.py scripts FOLDER PROGRAM        both tests must pass first, then at least one must catch each fault
   refused.py program NEW_FOLDER NUMBER         only writes the copy with fault NUMBER of the program (0: how many), to be built and tested with tests/cli.py
 """
 
@@ -126,12 +126,25 @@ def plant(folder, file, old, new):
     path.write_text(text.replace(old, new))
 
 
+def script_tests(source, work, scanner):
+    for test in ("git.py", "action.py"):
+        cmd = [sys.executable, "-I", source / "tests" / test, scanner, Path(work) / test]
+        yield test, subprocess.run(cmd, capture_output=True, text=True)
+
+
 def main():
+    if len(sys.argv) < 4 or (sys.argv[1] != "proofs" and len(sys.argv) != 4):
+        sys.exit(__doc__)
     what, folder = sys.argv[1], Path(sys.argv[2]).resolve()
     if root in folder.parents and not any(part in (".cache", ".scratch") for part in folder.relative_to(root).parts[:1]):
         sys.exit("Use a folder outside the checkout or under .scratch")
     if what == "program":
-        n = int(sys.argv[3])
+        try:
+            n = int(sys.argv[3])
+        except ValueError:
+            sys.exit(__doc__)
+        if not 0 <= n <= len(PROGRAM):
+            sys.exit(f"Use a number from 0 to {len(PROGRAM)}")
         if n == 0:
             return print(len(PROGRAM))
         file, old, new = PROGRAM[n - 1]
@@ -152,12 +165,15 @@ def main():
             first = next((l for l in text.splitlines() if l.startswith("error")), "no error").strip()
             print("refused" if refused else "NOT REFUSED", "|", new, "|", first, flush=True)
     elif what == "scripts":
+        with TemporaryDirectory(dir=folder) as work:
+            for test, p in script_tests(root, work, sys.argv[3]):
+                if p.returncode:
+                    sys.exit(f"Unmodified {test} failed\n{p.stdout}{p.stderr}")
         for file, old, new in SCRIPTS:
             with TemporaryDirectory(dir=folder) as work:
                 plant(Path(work) / "copy", file if file == "action.yml" else "scripts/" + file, old, new)
                 found = []
-                for test in ("git.py", "action.py"):
-                    p = subprocess.run([sys.executable, "-I", Path(work) / "copy/tests" / test, sys.argv[3], Path(work) / test], capture_output=True, text=True)
+                for test, p in script_tests(Path(work) / "copy", work, sys.argv[3]):
                     if p.returncode and "AssertionError" in p.stderr:
                         found.append(test + ": " + p.stderr.strip().splitlines()[-1][:110])
             missed += not found
