@@ -46,6 +46,8 @@ scanner=${RUNEWARN:-}
 
 # The hook and runewarn.exclude use Git pathspec magic, even in a literal-path shell.
 unset GIT_LITERAL_PATHSPECS
+# --unified in the environment overrides -U0 in the blob comparison.
+unset GIT_DIFF_OPTS
 patterns=("$@")
 while IFS= read -r -d '' pattern; do
     # An empty exclusion would match the entire tree.
