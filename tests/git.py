@@ -46,6 +46,10 @@ outside = run(2, script, GIT_CEILING_DIRECTORIES=str(root.parent))
 
 assert "runewarn PATH" in outside and "git diff" not in outside, outside
 
+usage = run(2, script, "--help")
+
+assert "usage: runewarn-git" in usage and "staged" in usage and "BASE...HEAD" in usage, usage
+
 M = "\u202e"
 repository("one")
 assert "0 files" in run(0, script)  # check only-staged

@@ -29,7 +29,9 @@ while [[ ${1:-} == --github || ${1:-} == --all || ${1:-} == --wide ]]; do
 done
 range=()
 while (( $# )) && [[ $1 != -- ]]; do
-    [[ $1 != -* ]] || fail "unknown option $1"
+    [[ $1 != -* ]] || fail "unknown option $1
+usage: runewarn-git [--all] [--wide] [--github] [BASE...HEAD | COMMIT COMMIT] [-- PATTERN...]
+With no commits, check what is staged."
     range+=("$1"); shift
 done
 if (( $# )); then shift; fi
