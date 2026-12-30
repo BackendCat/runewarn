@@ -44,6 +44,8 @@ scanner=${RUNEWARN:-}
 [[ -n $scanner ]] || scanner=$(command -v runewarn) || fail 'runewarn is not on the PATH'
 [[ $scanner == /* ]] || fail 'the PATH leads to runewarn by a relative folder'
 
+git rev-parse --git-dir >/dev/null || fail 'cannot open the Git repository. To check files outside Git, use runewarn PATH...'
+
 parent=${TMPDIR:-/tmp}
 [[ $parent == /* ]] || parent=$PWD/$parent
 tmp=$(mktemp -d "$parent/runewarn.XXXXXXXXXX") || fail 'cannot create a temporary directory'
